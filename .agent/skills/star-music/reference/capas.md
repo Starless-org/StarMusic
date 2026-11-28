@@ -70,8 +70,10 @@ Del lado de TypeScript, el wrapper vive en `spotify.ts` y devuelve `invoke<MiTip
 2. El componente recibe `t` — no lee `strings` por su cuenta. Las props que son
    texto de pantalla van por prop para que el componente no sepa qué idioma hay.
 3. Para una lista, `trackRowKeys` y nada de `track.id` pelado.
-4. Registrala en i18n ES y EN, y en el changelog (`lib/changelog.ts`) si es algo
-   que el usuario va a notar.
+4. Registrala en i18n ES y EN, y si es algo que el usuario va a notar, anótala en
+   `CHANGELOG.md` bajo `## [Sin publicar]`, en los dos idiomas. **No en
+   `lib/changelog.ts`**: ese se escribe al sacar la versión, y no tiene sección
+   sin publicar — una nota ahí cae dentro de una versión que ya salió.
 
 ## Cómo se agrega una regla nueva
 

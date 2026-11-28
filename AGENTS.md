@@ -160,9 +160,12 @@ en ningún proto ni en ninguna issue:
    `bun run version` falla si discrepan. No la edites a mano: una versión sale
    con `bun run release minor` desde `develop` (rama `release/<versión>`, PR) y
    `bun run release finish` (merge y tag). star revisa que la rama, el tag y las
-   notas estén en orden y pregunta. **Las notas se escriben dos veces**, en
-   `CHANGELOG.md` (bajo `## [Sin publicar]`) y en `src/lib/changelog.ts`: la
+   notas estén en orden y pregunta. **Un PR escribe su nota sólo en
+   `CHANGELOG.md`, bajo `## [Sin publicar]`**, en los dos idiomas. Al sacar la
+   versión, la rama `release/<versión>` la copia a `src/lib/changelog.ts`: la
    release de GitHub y la que la app muestra en Diagnóstico son el mismo texto.
+   `changelog.ts` no tiene sección sin publicar, así que una nota escrita ahí
+   desde un PR cae dentro de una versión que ya salió y la reescribe.
    Una beta lleva sufijo (`0.7.0-beta.1`) y sale como prerelease. Ver
    [`docs/updates.md`](docs/updates.md).
 7. **La biblioteca se lee por la sesión, no por la Web API.** Spotify no publica

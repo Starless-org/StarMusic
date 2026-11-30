@@ -48,6 +48,10 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed / Corregido
 
+- **Los accesos de Inicio se esmerilan como el resto de las tarjetas.** Con la opacidad de las superficies subida, la imagen de fondo se veía nítida a través de ellos mientras "Tu semana" y las listas sí la difuminaban. / **Home's shortcuts frost like the rest of the cards.** With the surfaces' opacity turned up, the background picture showed sharp through them while "Your week" and the song lists blurred it.
+
+- **Los controles de arriba de una playlist se ven sobre cualquier imagen.** Aleatorio, los tres puntos, la búsqueda y el orden llevan ahora el mismo vidrio esmerilado que la lista de canciones; antes quedaban sueltos sobre el fondo, o en el caso de aleatorio, como un hueco oscuro. / **The controls above a playlist show over any picture.** Shuffle, the three dots, search and the order now wear the same frosted glass as the song list; they used to sit bare on the background, or in shuffle's case, as a dark hole.
+
 - **Discord se entera al momento de una pausa o un salto.** Antes esperaba hasta cuatro segundos entre cambios, así que pausar o adelantar la canción tardaba en verse. Ahora sale enseguida, y una ráfaga de saltos se muestra como uno solo, en la posición final. / **Discord hears about a pause or a seek right away.** It used to wait up to four seconds between changes, so pausing or skipping ahead took a while to show. It now goes out at once, and a burst of seeks shows as one, at the final position.
 
 - **Los controles deslizantes siguen al cursor exacto.** Al hacer clic o arrastrar, el pulgar del volumen y de los controles de Ajustes quedaba unos píxeles corrido. / **Sliders follow the pointer exactly.** Clicking or dragging left the thumb of the volume and of the sliders in Settings a few pixels off.

@@ -140,6 +140,13 @@ export function QuickAccess({
         const tile = byId.get(id);
         if (!tile) return null;
         const lifted = sortable.dragging === id;
+        // **Each part fades in by itself, never the button around them.** The
+        // button used to carry `arrive`, and a parent with an opacity animation
+        // is a backdrop root: the tile's frost sampled only the inside of the
+        // button, so the picture showed sharp through every shortcut while the
+        // cards beside them frosted. Only outside the editor: opening it
+        // remounts the tiles, and that remount is meant to be invisible.
+        const arrive = editing ? "" : "arrive";
         // The surface is its own layer under the art and the name, which let
         // the pointer through to it: it is what the hand hovers, so it keeps
         // the glass's own hover.
@@ -147,7 +154,7 @@ export function QuickAccess({
           <span
             ref={part(id, "surface")}
             aria-hidden="true"
-            className={`surface-tile absolute inset-0 origin-top-left rounded-[14px] ${
+            className={`surface-tile absolute inset-0 origin-top-left rounded-[14px] ${arrive} ${
               editing ? "ring-1 ring-white/18" : ""
             } ${lifted ? "shadow-[0_18px_40px_rgb(0_0_0/0.45)]" : ""}`}
           />
@@ -155,7 +162,7 @@ export function QuickAccess({
         const art = (
           <span
             ref={part(id, "art")}
-            className={`pointer-events-none relative block shrink-0 origin-top-left overflow-hidden ${
+            className={`pointer-events-none relative block shrink-0 origin-top-left overflow-hidden ${arrive} ${
               covers ? "size-full rounded-[14px]" : "size-16 rounded-l-[14px]"
             }`}
           >
@@ -163,7 +170,7 @@ export function QuickAccess({
           </span>
         );
         const label = (
-          <span ref={part(id, "name")} className="pointer-events-none relative min-w-0">
+          <span ref={part(id, "name")} className={`pointer-events-none relative min-w-0 ${arrive}`}>
             <span className="block truncate text-[14px] font-semibold">{tile.title}</span>
             {tile.subtitle && (
               <span className="block truncate text-[12px] text-ink-muted">{tile.subtitle}</span>
@@ -234,7 +241,7 @@ export function QuickAccess({
                 onFocus={tile.onPrefetch}
                 aria-label={covers ? tile.title : undefined}
                 title={covers ? tile.title : undefined}
-                className={`arrive relative w-full rounded-[14px] text-left ${shape}`}
+                className={`relative w-full rounded-[14px] text-left ${shape}`}
               >
                 {surface}
                 {art}

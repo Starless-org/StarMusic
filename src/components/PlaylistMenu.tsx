@@ -166,8 +166,10 @@ export function PlaylistMenu({
           }}
           aria-label={t.playlistMenuFor.replace("{name}", playlist.name)}
           title={t.playlistMenu}
-          className={`grid size-9 shrink-0 place-items-center rounded-pill transition-colors duration-200 ${
-            open ? "bg-white/10 text-ink" : "text-ink-muted hover:text-ink"
+          // The song list's material: bare on the person's picture, the three
+          // dots were barely there.
+          className={`surface-tile grid size-9 shrink-0 place-items-center rounded-pill transition-colors duration-200 ${
+            open ? "text-ink" : "text-ink-muted hover:text-ink"
           }`}
         >
           <MoreHorizontal className="size-5" strokeWidth={2} />

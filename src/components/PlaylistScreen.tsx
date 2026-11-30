@@ -466,14 +466,16 @@ export function PlaylistScreen({
               picture, and an icon is an SVG: the halo `.on-ground` gives text does
               not reach it. Over a white picture with the glass turned low, a muted
               grey stroke was barely there, and an accent stroke on white read as
-              neither on nor off. Off is the menu material with ink and a shadow
-              under the stroke; on is the accent filled, which reads at a glance
-              over any picture because its label colour is measured against it.
+              neither on nor off. Off is the song list's own material with ink and
+              a shadow under the stroke; on is the accent filled, which reads at a
+              glance over any picture because its label colour is measured against
+              it. Not the menu material: its dimmed backdrop made the switch a dark
+              hole beside a list that frosts.
             */
             className={`grid size-9 place-items-center rounded-pill transition-colors duration-200 disabled:opacity-40 ${
               shuffle
                 ? "bg-accent text-on-accent"
-                : "surface-menu text-ink [&>svg]:drop-shadow-[0_1px_1.5px_rgb(var(--glass-rgb)/0.6)]"
+                : "surface-tile text-ink [&>svg]:drop-shadow-[0_1px_1.5px_rgb(var(--glass-rgb)/0.6)]"
             }`}
           >
             <Shuffle className="size-5" strokeWidth={2} />
@@ -655,15 +657,24 @@ function SearchField({ t, value, onChange, onClose }: SearchFieldProps) {
     <div className="flex items-center gap-2">
       <AnimatePresence initial={false}>
         {open && (
+          // The wrapper only grows; the field fades by itself. A wrapper that
+          // fades is a backdrop root while it does, so the field opened with
+          // the picture sharp through it and snapped to frosted at the end.
           <motion.div
             key="field"
-            initial={{ opacity: 0, width: 0 }}
-            animate={{ opacity: 1, width: 200 }}
-            exit={{ opacity: 0, width: 0 }}
+            initial={{ width: 0 }}
+            animate={{ width: 200 }}
+            exit={{ width: 0 }}
             transition={SPRING}
             className="overflow-hidden"
           >
-            <div className="flex h-8 items-center gap-2 rounded-pill bg-white/8 px-3">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={SPRING}
+              className="surface-chip flex h-8 items-center gap-2 rounded-pill px-3"
+            >
               <Search className="size-3.5 shrink-0 text-ink-faint" strokeWidth={2} />
               <input
                 ref={input}
@@ -680,7 +691,7 @@ function SearchField({ t, value, onChange, onClose }: SearchFieldProps) {
                 aria-label={t.playlistSearch}
                 className="w-full bg-transparent text-[13px] outline-none placeholder:text-ink-faint"
               />
-            </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -697,7 +708,9 @@ function SearchField({ t, value, onChange, onClose }: SearchFieldProps) {
         }}
         aria-label={open ? t.clearSearch : t.playlistSearch}
         title={open ? t.clearSearch : t.playlistSearch}
-        className="grid size-8 shrink-0 place-items-center rounded-pill text-ink-muted transition-colors duration-200 hover:bg-white/8 hover:text-ink"
+        // The song list's material, like everything else in this row: bare on
+        // the person's picture, the icon was barely there.
+        className="surface-tile grid size-8 shrink-0 place-items-center rounded-pill text-ink-muted transition-colors duration-200 hover:text-ink"
       >
         {open ? (
           <X className="size-4" strokeWidth={2} />
@@ -750,7 +763,7 @@ function OrderMenu({ t, order, descending, onOrderChange, view, onViewChange }: 
         aria-haspopup="listbox"
         aria-expanded={open}
         title={t[ORDER_LABEL[order]]}
-        className="flex h-8 shrink-0 items-center gap-2 rounded-pill px-3 text-[12.5px] font-medium text-ink-muted transition-colors duration-200 hover:bg-white/8 hover:text-ink"
+        className="surface-tile flex h-8 shrink-0 items-center gap-2 rounded-pill px-3 text-[12.5px] font-medium text-ink-muted transition-colors duration-200 hover:text-ink"
       >
         <span className="max-w-[160px] truncate">{t[ORDER_LABEL[order]]}</span>
         <ViewIcon className="size-4 shrink-0" strokeWidth={2} aria-hidden />

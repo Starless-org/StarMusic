@@ -411,11 +411,8 @@ manejador que `media://key`. Cuatro cosas medidas en un Galaxy S22:
   Android se las da a la ventana enfocada, el WebView, que se las traga:
   el play/pausa de los auriculares no hacía nada con la app abierta.
   `MainActivity.dispatchKeyEvent` las manda a `NowPlayingCenter` primero.
-- **El ícono chico de la notificación es `ic_launcher_foreground`**, y la
-  barra de estado dibuja solo su silueta. Con el logo dibujado a mano
-  (`brand/star-music.png`) ese foreground es la placa entera, así que la
-  silueta es un cuadrado redondeado: falta una versión de la marca sin placa,
-  en un solo color, para que la notificación muestre la onda.
+- **El ícono chico de la notificación es la marca sin placa**
+  (`ic_launcher_foreground`): la barra de estado dibuja solo la silueta.
 - **Con la app atrás, la página se congela y React deja de renderizar.**
   Uno o dos minutos después de que la app queda en segundo plano, todo lo que
   la página programa para sí misma se detiene: `setTimeout`, `MessageChannel`
@@ -483,9 +480,8 @@ decide en `DESIGN.md`, no acá.
 - **La versión no cambia de lugar.** Tauri deriva el `versionCode` de Android de
   la versión de `tauri.conf.json`, que star mueve junto con los otros
   manifiestos, así que no hay uno más que mantener.
-- **Los íconos.** `scripts/logo.ts` escribe `icons/` e `icons-dev/` desde
-  `brand/star-music.png`, y con `bun run logo` también los mipmaps del
-  lanzador dentro de `gen/android/app/src/main/res/`. La
+- **Los íconos.** `scripts/logo.ts` escribe `icons/` e `icons-dev/`. Android
+  los quiere como mipmaps dentro de `gen/android/app/src/main/res/`, y la
   distinción entre el ícono de desarrollo y el de la release (`AGENTS.md`)
   también vale en el teléfono: dos copias en el mismo teléfono con el mismo
   ícono son el mismo problema que en Windows.

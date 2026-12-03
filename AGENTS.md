@@ -22,7 +22,7 @@ bun run dev          # sólo el frontend en Vite, sin Tauri. No hay audio
 bun run lint         # Biome
 bun run typecheck    # tsc --noEmit
 bun run version      # los tres manifiestos tienen que coincidir
-bun run logo         # los íconos y public/star-music.png, desde brand/star-music.svg
+bun run logo         # regenera el ícono y public/star-music.svg
 bun run logo:invert  # el mismo ícono con los colores invertidos, a icons-dev/
 bun run hooks:install  # una vez por clon: star init hooks
 
@@ -46,7 +46,7 @@ clave, y esa clave hay que pedirla.
 
 **`bun run app` lleva `--config src-tauri/tauri.dev.conf.json`**, que sólo cambia
 `bundle.icon` para usar `icons-dev/`. El ícono de desarrollo es el mismo dibujo en
-su versión clara —los colores invertidos, la placa clara— y existe por una razón
+su versión clara —fondo Hueso, marca en grises invertidos— y existe por una razón
 concreta: dos copias con el mismo nombre en la misma máquina son la forma más
 rápida de depurar el proceso equivocado. `scripts/logo.ts` escribe los invertidos
 **en otra carpeta**, nunca encima de `icons/`: pisar los de la release dejaría la

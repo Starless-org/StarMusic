@@ -58,7 +58,7 @@ pub fn available() -> bool {
 /// A pinned public copy of the icon shipped by this project. Discord accepts
 /// external images, so a missing Developer Portal asset does not hide the badge.
 const FALLBACK_IMAGE: &str =
-    "https://raw.githubusercontent.com/Starless-org/StarMusic/6375798c31422ad664d8b41f7cd3842869613c31/src-tauri/icons/icon.png";
+    "https://raw.githubusercontent.com/Starless-org/StarMusic/50adffbc3c77e21c7d49203c5fac6293ee624b2d/src-tauri/icons/icon.png";
 
 /// Where the button under the status leads. Starless's site on Cloudflare Pages
 /// until it has its own domain (`landing-redirect/wrangler.jsonc` points there

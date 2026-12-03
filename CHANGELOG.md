@@ -34,8 +34,6 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### New / Nuevo
 
-- **Star Music tiene logo nuevo.** La misma onda sobre el ecualizador, ahora dibujada como vidrio sobre una placa grafito. Lo ves en la barra de tareas, el instalador, la bandeja y la pantalla de inicio de sesión. / **Star Music has a new logo.** The same wave over the equalizer, now drawn as glass on a graphite plate. You see it in the taskbar, the installer, the tray and the sign-in screen.
-
 - **La música tiene ecualizador.** En Ajustes → Audio, diez bandas de graves a agudos, presets como Bass Boost o Voces, y perfiles propios con el nombre que quieras. Se oye mientras mueves la banda y se guarda en este equipo, así que sigue ahí después de cerrar sesión. Al subir bandas, la app baja el volumen general para que el sonido no se sature. La voz del DJ no pasa por el ecualizador. / **Music has an equalizer.** In Settings → Audio, ten bands from bass to treble, presets like Bass Boost or Vocals, and profiles of your own under any name. You hear it while you move a band, and it is saved on this device, so it stays after you sign out. When you boost bands, the app lowers the overall level so the sound does not clip. The DJ's voice does not go through the equalizer.
 
 - **Puedes ajustar el ancho de la biblioteca y la cola.** Arrastra su borde interior, o usa las flechas con el borde enfocado. El ancho se recuerda al volver a abrir la app. / **You can resize the library and the queue.** Drag their inner edge, or use the arrow keys with the edge focused. The width is remembered when you open the app again.

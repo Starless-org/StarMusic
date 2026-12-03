@@ -355,7 +355,7 @@ export function AuthGate({
                 transition={SPRING_GATE}
                 className="glass flex w-full max-w-[460px] flex-col items-center gap-6 rounded-card px-9 py-10 text-center"
               >
-                <img src="/star-music.png" alt="" className="size-16" draggable={false} />
+                <img src="/star-music-glass.svg" alt="" className="size-16" draggable={false} />
 
                 <div>
                   <p className="text-[12px] font-semibold tracking-wide uppercase text-ink-faint">
@@ -457,7 +457,7 @@ function Restoring({ t }: { t: Record<StringKey, string> }) {
     <motion.img
       role="status"
       aria-label={t.loading}
-      src="/star-music.png"
+      src="/star-music-glass.svg"
       draggable={false}
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}

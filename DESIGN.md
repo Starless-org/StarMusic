@@ -35,18 +35,20 @@ The top bar is a three-column grid, `1fr auto 1fr`, so the search stays opticall
 
 ## Brand
 
-The mark is **"wave over equalizer"**: a ring, eight bars that fade from light grey to almost black — the sound going out into silence — and a sine wave that draws an S over them. **It has no stars, and nothing in Star Music ever should**: the name is a night without them. It replaced a fading star, which said the opposite of the name.
+The mark is **"wave over equalizer"**: a ring, bars that fade into the dark — the sound going out into silence — and a sine wave that draws an S over them, all lit like glass on a graphite plate. **It has no stars, and nothing in Star Music ever should**: the name is a night without them.
 
 The mark is grey only. Ember lives in the interface, never in the logo.
 
+The artwork is drawn by hand in Affinity and is not geometry in the repo. Its source is `brand/star-music.svg`; `scripts/logo.ts` renders it to `brand/star-music.png` (2048px, the plate's rounded corners in its alpha) and cuts everything else from that render. **The SVG is not the raw export:** the mark is scaled 1.28 about the plate's centre so the ring nearly fills the plate — at the export's size it was a smudge at 32px — and the bars' strokes are flattened so the renderer draws their caps round. The header of `scripts/logo.ts` says how; a fresh export needs both again.
+
 | File | Use |
 |---|---|
-| `public/star-music-glass.svg` | The main mark, liquid glass. Splash, sign-in, the landing hero — anything ≥ 64px |
-| `public/star-music.svg` | Flat grey on dark. Favicon, tray, anything < 64px, where the glass filters blur into nothing |
-| `public/star-music-light.svg` / `star-music-dev.svg` | Inverted grey for light grounds; the development build's mark |
-| `public/star-music-mono.svg` | One ink, `currentColor` |
+| `src-tauri/icons/` | Every app icon: window, taskbar, tray, installer (`bun run logo`) |
+| `src-tauri/icons-dev/` | The same artwork with its colours inverted — a light plate — for `bun run app` (`bun run logo:invert`) |
+| `public/star-music.png` | 256px, for the webview: favicon and the sign-in mark |
+| `gen/android/…/mipmap-*` | The Android launcher, on the plate's colour `#1E1E23` |
 
-All of them, and every app icon in `src-tauri/icons`, come out of `scripts/logo.ts` (`bun run logo`, and `bun run logo:invert` for `icons-dev`). The approved originals and the canvas they were chosen on are in `brand-kit/`, beside the repo. Geometry, on a 100×100 viewBox: ring r=43 stroke 5; bars 5 wide at x = 19.5 + 8n, heights 30 52 62 52 38 26 16 8, centred on y=50; wave `M16 50 C 27 20, 39 20, 50 50 S 73 80, 84 50`, stroke 7, round caps.
+To change the logo, replace `brand/star-music.svg` and run both commands. The artwork is a plate, not a bare mark: there is no flat, mono or light-ground version, so nothing should draw the mark without its plate.
 
 The wordmark is lowercase "star music" in Syne 700, −0.03em, silver gradient (`.sl-wordmark` on the landing).
 

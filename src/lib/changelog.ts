@@ -40,7 +40,7 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "0.8.0-beta.1",
+    version: "0.8.0",
     date: "2026-12-03",
     released: true,
     sections: {

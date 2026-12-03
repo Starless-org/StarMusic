@@ -32,6 +32,8 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ## [Sin publicar]
 
+## [0.8.0] - 2026-12-03
+
 ### New / Nuevo
 
 - **La música tiene ecualizador.** En Ajustes → Audio, diez bandas de graves a agudos, presets como Bass Boost o Voces, y perfiles propios con el nombre que quieras. Se oye mientras mueves la banda y se guarda en este equipo, así que sigue ahí después de cerrar sesión. Al subir bandas, la app baja el volumen general para que el sonido no se sature. La voz del DJ no pasa por el ecualizador. / **Music has an equalizer.** In Settings → Audio, ten bands from bass to treble, presets like Bass Boost or Vocals, and profiles of your own under any name. You hear it while you move a band, and it is saved on this device, so it stays after you sign out. When you boost bands, the app lowers the overall level so the sound does not clip. The DJ's voice does not go through the equalizer.

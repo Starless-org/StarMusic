@@ -58,7 +58,12 @@ pub fn available() -> bool {
 /// A pinned public copy of the icon shipped by this project. Discord accepts
 /// external images, so a missing Developer Portal asset does not hide the badge.
 const FALLBACK_IMAGE: &str =
-    "https://raw.githubusercontent.com/Starless-org/StarMusic/50adffbc3c77e21c7d49203c5fac6293ee624b2d/src-tauri/icons/icon.png";
+    "https://raw.githubusercontent.com/Starless-org/StarMusic/6375798c31422ad664d8b41f7cd3842869613c31/src-tauri/icons/icon.png";
+
+/// Where the button under the status leads. Starless's site on Cloudflare Pages
+/// until it has its own domain (`landing-redirect/wrangler.jsonc` points there
+/// too). Discord shows buttons to everyone but the person whose status it is.
+const PAGE_URL: &str = "https://starless-org.pages.dev/star-music/";
 
 /// Discord rejects text fields shorter than 2 or longer than 128 characters.
 const TEXT_MIN: usize = 2;
@@ -206,10 +211,21 @@ fn activity(now: Option<&NowPlaying>, at_ms: i64) -> Option<Value> {
     let now = now.filter(|now| now.playing)?;
     let details = fit(&now.title)?;
 
+    // The name is what follows "Listening to", on the card and in the member
+    // list. It starts with the app so a long title is what gets cut there.
+    let headline = [crate::paths::APP_DIR, now.title.trim(), now.artist.trim()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" - ");
+
     let mut activity = json!({
+        "name": fit(&headline),
         // 2 is "Listening to": the status reads "Listening to Star Music".
         "type": 2,
         "details": details,
+        // The label is the app's name, so it reads the same in any language.
+        "buttons": [{ "label": crate::paths::APP_DIR, "url": PAGE_URL }],
     });
     if let Some(state) = fit(&now.artist) {
         activity["state"] = json!(state);
@@ -618,7 +634,10 @@ mod tests {
     fn the_activity_says_what_the_media_card_says() {
         let activity = activity(Some(&song()), 1_000_000).unwrap();
         assert_eq!(activity["type"], 2);
+        assert_eq!(activity["name"], "Star Music - Duvet - bôa");
         assert_eq!(activity["details"], "Duvet");
+        assert_eq!(activity["buttons"][0]["label"], "Star Music");
+        assert_eq!(activity["buttons"][0]["url"], PAGE_URL);
         assert_eq!(activity["state"], "bôa");
         assert_eq!(
             activity["assets"]["large_image"],
@@ -652,6 +671,7 @@ mod tests {
             duration_ms: 0.0,
         };
         let activity = activity(Some(&dj), 0).unwrap();
+        assert_eq!(activity["name"], "Star Music - DJ");
         assert!(activity.get("state").is_none());
         assert!(activity.get("timestamps").is_none());
         assert_eq!(activity["assets"]["large_image"], FALLBACK_IMAGE);

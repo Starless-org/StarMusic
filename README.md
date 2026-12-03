@@ -128,7 +128,7 @@ dueño del repositorio y no está en él. En un fork que vaya a publicar sus
 propias versiones, deja `"pubkey": ""` en `src-tauri/tauri.conf.json` y corre:
 
 ```bash
-bunx star init updater
+bun node_modules/@baironvillar/star/src/cli.ts init updater
 ```
 
 Genera tu llave, deja un respaldo en `~/.star/keys/`, fuera del repositorio,
@@ -329,7 +329,7 @@ the owner of the repository and is not in it. In a fork that will publish its
 own versions, leave `"pubkey": ""` in `src-tauri/tauri.conf.json` and run:
 
 ```bash
-bunx star init updater
+bun node_modules/@baironvillar/star/src/cli.ts init updater
 ```
 
 It generates your key, keeps a backup in `~/.star/keys/`, outside the

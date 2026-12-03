@@ -315,7 +315,8 @@ export function PlaylistScreen({
   const first = visible[0];
 
   /**
-   * Clicking a row while shuffle is on plays that song and shuffles the rest.
+   * Clicking a row honours shuffle; the queue owner decides whether this starts
+   * a new playlist or continues the existing shuffled cycle.
    *
    * The mode is a promise about what comes *after* the song you picked, not only
    * about the big button — so a click here honours it too. Otherwise the mode

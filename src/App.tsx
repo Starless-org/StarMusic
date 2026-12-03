@@ -41,6 +41,7 @@ import { organisedPlaylists, useLibraryOrganisation } from "./lib/libraryOrganis
 import { SPRING } from "./lib/motion";
 import { PANEL_MAX, PANEL_MIN } from "./lib/panelWidths";
 import {
+  continuedShuffleQueue,
   placeOfSong,
   queueWithAdded,
   queueWithListAdded,
@@ -1380,7 +1381,22 @@ export default function App() {
    * randomness behind it.
    */
   const playShuffled = useCallback(
-    (tracks: Track[], track: Track, context: RadioContext | null = null) => {
+    (tracks: Track[], track: Track, context: RadioContext | null = null, keepCycle = false) => {
+      const current = queueRef.current;
+      const edit = keepCycle
+        ? continuedShuffleQueue(
+            current,
+            queueAtRef.current,
+            track,
+            context,
+            likedOnScreen.current && historySource.current?.id === "liked",
+          )
+        : null;
+      if (edit && current) {
+        setQueue({ ...current, tracks: edit.tracks });
+        onPlay(track, edit.at);
+        return;
+      }
       setSidebarError(null);
       advancedRef.current = null;
       setLoadedTrack(track);
@@ -1398,6 +1414,7 @@ export default function App() {
     },
     [
       moveTo,
+      onPlay,
       setQueueOverride,
       setLoadedTrack, // El orden de la lista queda guardado: apagar el aleatorio lo devuelve.
       setQueue,
@@ -3572,7 +3589,7 @@ export default function App() {
                 loadingId={loadingId}
                 failedId={failedId}
                 onPlay={(list, track) => playFrom(list, track, playlistContext)}
-                onShuffle={(list, track) => playShuffled(list, track, playlistContext)}
+                onShuffle={(list, track) => playShuffled(list, track, playlistContext, true)}
                 onOpenArtist={openArtist}
                 onOpenAlbum={openAlbum}
                 onAddToQueue={onAddToQueue}
@@ -3611,7 +3628,7 @@ export default function App() {
                 loadingId={loadingId}
                 failedId={failedId}
                 onPlay={(list, track) => playFrom(list, track, playlistContext)}
-                onShuffle={(list, track) => playShuffled(list, track, playlistContext)}
+                onShuffle={(list, track) => playShuffled(list, track, playlistContext, true)}
                 onOpenArtist={openArtist}
                 onOpenAlbum={openAlbum}
                 onAddToQueue={onAddToQueue}

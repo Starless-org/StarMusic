@@ -1,4 +1,4 @@
-import type { Track } from "./spotify";
+import type { RadioContext, Track } from "./spotify";
 
 /**
  * The queue after an edit, and where the song that is playing ended up.
@@ -13,6 +13,39 @@ export type QueueEdit = {
   /** Where the song that is playing is now, or -1 when nothing is playing. */
   at: number;
 };
+
+/** Pick from a shuffled playlist without rebuilding its remaining cycle.
+ * Moving one occurrence, rather than jumping the cursor to its old position,
+ * keeps intervening songs pending and already-heard songs behind the cursor.
+ */
+export function continuedShuffleQueue(
+  queue: {
+    tracks: Track[];
+    original?: Track[];
+    source: string;
+    context: RadioContext | null;
+  } | null,
+  at: number,
+  track: Track,
+  context: RadioContext | null,
+  fromSavedTracks = false,
+): QueueEdit | null {
+  const samePlaylist =
+    context?.kind === "playlist"
+      ? queue?.context?.kind === "playlist" && queue.context.id === context.id
+      : context === null && queue?.context === null && fromSavedTracks;
+  if (!samePlaylist || queue?.source !== "list" || !queue.original) return null;
+  const tracks = queue.tracks;
+  if (at < 0 || at >= tracks.length) return null;
+  if (tracks[at].id === track.id) return { tracks, at };
+  let from = tracks.findIndex((item, index) => index > at && item.id === track.id);
+  if (from < 0) from = tracks.findIndex((item) => item.id === track.id);
+  const rest = [...tracks];
+  const selected = from < 0 ? track : rest.splice(from, 1)[0];
+  const place = at + 1 - (from >= 0 && from < at ? 1 : 0);
+  rest.splice(place, 0, selected);
+  return { tracks: rest, at: place };
+}
 
 /**
  * The queue without the songs that are being added, and where the song that is

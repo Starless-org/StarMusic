@@ -121,6 +121,11 @@ introductions retain their voice output.
 
 ### Library organisation stays local
 
+While shuffle is on, choosing a song from the same playlist preserves the
+remaining cycle and its order. The chosen song moves ahead of the pending songs;
+already-heard songs stay behind unless explicitly chosen again. Starting another
+playlist or explicitly starting a new shuffled run creates a new cycle.
+
 Language, shuffle/repeat modes and desktop panel visibility, expansion and widths are device preferences. They survive restart and sign-out in the local settings file. Restoring a playback mode never starts music or reconstructs another account's queue. A local cache preserves the latest choice if the window closes before its native save completes.
 
 Pinning and archiving playlists are per-account preferences on this device.

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  continuedShuffleQueue,
   placeOfSong,
   queueWithAdded,
   queueWithListAdded,
@@ -20,6 +21,68 @@ const track = (id: string): Track => ({
 });
 
 const list = ["a", "b", "c"].map(track);
+
+describe("continuedShuffleQueue", () => {
+  const selected = (...args: Parameters<typeof continuedShuffleQueue>) => {
+    const result = continuedShuffleQueue(...args);
+    if (!result) throw new Error("Expected the existing shuffle cycle to continue");
+    return result;
+  };
+  const context = { kind: "playlist", id: "one" } as const;
+  const cycle = (ids = ["a", "c", "b", "e", "d"]) => ({
+    tracks: ids.map(track),
+    original: ["a", "b", "c", "d", "e"].map(track),
+    source: "list",
+    context,
+  });
+  test("selecting a pending song preserves all other pending songs and heard history", () => {
+    const queue = cycle();
+    const edit = selected(queue, 1, track("d"), context);
+    expect(edit.tracks.map((t) => t.id)).toEqual(["a", "c", "d", "b", "e"]);
+    expect(upNextTracks(edit.at, edit.tracks, edit.tracks).map((t) => t.id)).toEqual(["b", "e"]);
+    expect(queue.tracks.map((t) => t.id)).toEqual(["a", "c", "b", "e", "d"]);
+  });
+  test("explicitly replaying a heard song does not bring the others back", () => {
+    const edit = selected(cycle(), 2, track("a"), context);
+    expect(edit.tracks.map((t) => t.id)).toEqual(["c", "b", "a", "e", "d"]);
+    expect(edit.at).toBe(2);
+  });
+  test("repeated selections consume the same pending cycle", () => {
+    const queue = cycle();
+    const first = selected(queue, 1, track("d"), context);
+    const second = selected({ ...queue, tracks: first.tracks }, first.at, track("e"), context);
+    expect(upNextTracks(second.at, second.tracks, second.tracks).map((t) => t.id)).toEqual(["b"]);
+  });
+  test("duplicate occurrences and manually added songs are retained", () => {
+    const edit = selected(cycle(["a", "x", "b", "a", "d"]), 1, track("a"), context);
+    expect(edit.tracks.map((t) => t.id)).toEqual(["a", "x", "a", "b", "d"]);
+    expect(edit.at).toBe(2);
+  });
+  test("a newly selected track can join a cycle without restoring removed songs", () => {
+    const edit = selected(cycle(["a", "d"]), 0, track("b"), context);
+    expect(edit.tracks.map((t) => t.id)).toEqual(["a", "b", "d"]);
+  });
+  test("the current song and its remaining queue stay put", () => {
+    const queue = cycle();
+    const edit = selected(queue, 1, track("c"), context);
+    expect(edit.tracks).toBe(queue.tracks);
+    expect(edit.at).toBe(1);
+  });
+  test("new playlists, stations, unshuffled queues and inactive queues start afresh", () => {
+    const queue = cycle();
+    expect(continuedShuffleQueue(queue, 1, track("a"), { kind: "playlist", id: "two" })).toBeNull();
+    expect(continuedShuffleQueue({ ...queue, source: "radio" }, 1, track("a"), context)).toBeNull();
+    expect(
+      continuedShuffleQueue({ ...queue, original: undefined }, 1, track("a"), context),
+    ).toBeNull();
+    expect(continuedShuffleQueue(queue, -1, track("a"), context)).toBeNull();
+  });
+  test("saved songs continue only when the existing queue also belongs to saved songs", () => {
+    const queue = { ...cycle(), context: null };
+    expect(continuedShuffleQueue(queue, 1, track("d"), null)).toBeNull();
+    expect(continuedShuffleQueue(queue, 1, track("d"), null, true)?.at).toBe(2);
+  });
+});
 
 describe("queueWithAdded", () => {
   test("a song added to an empty queue leaves the list on screen behind it", () => {

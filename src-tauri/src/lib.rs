@@ -13,10 +13,14 @@
 mod auth;
 mod background;
 mod beat;
+mod consent;
 mod crossfade;
+mod discord;
+mod equalizer;
 mod history;
 mod keycheck;
 mod keyprobe;
+mod home_layout;
 mod library_organisation;
 // Named `selftest`, never `diagnostic`: the `diagnostic` crate provides the
 // `#[diagnostic::on_unimplemented]` attribute that `#[tauri::command]` expands
@@ -33,6 +37,8 @@ mod settings;
 mod soloist;
 mod spclient;
 mod startup;
+#[cfg(desktop)]
+mod window_state;
 #[cfg(desktop)]
 mod tray;
 /// A phone has no notification area: `tauri::tray` and `tauri::menu` do not
@@ -951,6 +957,10 @@ fn sign_out(
             session.shutdown();
         }
     }
+    // What this account allowed to leave does not carry over to the next one.
+    // Before the credentials, not after: `forget_credentials` can fail and
+    // return early, and a grant must not outlive the sign-out because of it.
+    consent::revoke_account_scoped();
     auth::forget_credentials()?;
     keycheck::clear(&app);
     // The key and the Connect pairing were the account's.
@@ -1862,6 +1872,9 @@ fn media_session(
 ) {
     // The tray's first line is the same card, smaller.
     tray::set_playing(&app, now.clone());
+    // Discord says the same thing, from the same answer, and only with the
+    // person's permission: `discord.rs` asks for it before every write.
+    app.state::<discord::DiscordState>().update(now.clone());
     state.update(now);
 }
 
@@ -1930,9 +1943,52 @@ fn set_surface_opacity(opacity: u8) {
 // --- Listening history (on this machine only) ------------------------------
 
 /// One song, heard. `history` drops it when it was a skip or history is off.
+///
+/// **The same measurement goes to the account, with the person's permission**
+/// (PRODUCT.md, "Plays on your account"): one answer to "how long was this
+/// heard", not a second clock that could disagree with Home. The two are
+/// independent: history off still reports, and reporting off still keeps
+/// history. Only plays of 30 seconds or more arrive here, which is Spotify's
+/// own threshold for its history.
 #[tauri::command]
-fn record_play(play: history::Play) {
+fn record_play(
+    play: history::Play,
+    session_state: State<SessionState>,
+    soloist_state: State<soloist::SoloistState>,
+) {
     history::record(&play);
+
+    // Soloist plays through Spotify's own client, which reports its plays
+    // itself: reporting them here too would count every song twice.
+    if soloist_state.active() || !consent::granted(consent::Integration::SpotifyPlays) {
+        return;
+    }
+    let Some(session) = session_state.0.lock().ok().and_then(|guard| guard.clone()) else {
+        return;
+    };
+    let context_uri = match play.context.as_ref() {
+        Some(context) if context.id == "liked" => {
+            format!("spotify:user:{}:collection", session.username())
+        }
+        Some(context) => format!("spotify:{}:{}", context.kind, context.id),
+        None => String::new(),
+    };
+    let heard = spclient::plays::Heard {
+        uri: format!("spotify:track:{}", play.track_id),
+        context_uri,
+        ms_played: i64::from(play.listened_ms),
+        // The end, minus what was heard: pauses in between move the start a
+        // little later than it was, and that is the side to err on.
+        started_ms: play.at - i64::from(play.listened_ms),
+        ended_ms: play.at,
+        duration_ms: i64::from(play.duration_ms),
+    };
+    // Off the main thread: two requests and a metadata lookup.
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(code) = spclient::report_play(&session, heard) {
+            log::warn!("escuchas: la canción no se pudo reportar: {code}");
+        }
+    });
 }
 
 /// Home's history sections. `tz_offset_min` is the webview's `getTimezoneOffset()`,
@@ -1961,12 +2017,92 @@ fn clear_history() {
     history::clear();
 }
 
+// --- Consented integrations (PRODUCT.md) -----------------------------------
+
+/// Which integrations this build has, and which ones the person turned on.
+/// Booleans only: the grant itself never reaches the webview.
+#[tauri::command]
+fn consent_status() -> Vec<consent::Status> {
+    consent::status()
+}
+
+/// The person pressed "Allow" in the permission dialog.
+#[tauri::command]
+fn consent_grant(
+    integration: String,
+    discord: State<discord::DiscordState>,
+) -> Result<Vec<consent::Status>, String> {
+    let integration =
+        consent::Integration::from_id(&integration).ok_or("unknown_integration")?;
+    consent::grant(integration)?;
+    if integration == consent::Integration::DiscordPresence {
+        // Show the song that is already playing, not the next one.
+        discord.granted();
+    }
+    Ok(consent::status())
+}
+
+/// The person switched an integration off. Each integration that keeps
+/// something pending drops it here as well (see `consent::revoke`).
+#[tauri::command]
+fn consent_revoke(
+    integration: String,
+    discord: State<discord::DiscordState>,
+) -> Result<Vec<consent::Status>, String> {
+    let integration =
+        consent::Integration::from_id(&integration).ok_or("unknown_integration")?;
+    consent::revoke(integration);
+    if integration == consent::Integration::DiscordPresence {
+        // The grant is gone first, so nothing still queued can go out; then the
+        // status Discord is showing is cleared and the pipe closed.
+        discord.stop();
+    }
+    Ok(consent::status())
+}
+
 /// How many seconds two songs overlap when one ends on its own; 0 is off.
 #[tauri::command]
 fn crossfade_seconds() -> u8 {
     settings::saved_crossfade_seconds()
 }
 
+#[tauri::command]
+async fn equalizer_settings() -> Result<equalizer::Settings, String> {
+    tauri::async_runtime::spawn_blocking(equalizer::load)
+        .await
+        .map_err(|_| "command_failed".to_string())?
+}
+
+/// What a slider calls on every step: the curve reaches the audio, not the disk.
+/// Sync on purpose, so the steps of one drag arrive in the order the hand made
+/// them; it builds ten filters and swaps them in, well under a millisecond.
+#[tauri::command]
+fn apply_equalizer_settings(settings: equalizer::Settings) -> Result<(), String> {
+    equalizer::apply(&settings)
+}
+
+#[tauri::command]
+async fn set_equalizer_settings(
+    settings: equalizer::Settings,
+) -> Result<equalizer::Settings, String> {
+    tauri::async_runtime::spawn_blocking(move || equalizer::save(settings))
+        .await
+        .map_err(|_| "command_failed".to_string())?
+}
+
+#[tauri::command]
+async fn ui_preferences() -> Result<Option<settings::UiPreferences>, String> {
+    tauri::async_runtime::spawn_blocking(settings::ui_preferences)
+        .await
+        .map_err(|_| "command_failed".into())
+}
+
+#[tauri::command]
+async fn set_ui_preferences(value: settings::UiPreferences) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || settings::save_ui_preferences(value))
+        .await
+        .map_err(|_| "command_failed".to_string())?
+}
 /// Remember it, and hand it to the audio thread: it applies from the next song.
 #[tauri::command]
 fn set_crossfade_seconds(seconds: u8) {
@@ -2042,6 +2178,24 @@ async fn set_pinned_order(
     ids: Vec<String>,
 ) -> Result<std::collections::BTreeMap<String, library_organisation::Preference>, String> {
     tauri::async_runtime::spawn_blocking(move || library_organisation::reorder(&account, ids))
+        .await
+        .map_err(|_| "command_failed".to_string())?
+}
+
+/// How Home is arranged for this account (`home_layout.rs`).
+#[tauri::command]
+async fn home_layout(account: String) -> Result<home_layout::HomeLayout, String> {
+    tauri::async_runtime::spawn_blocking(move || home_layout::load(&account))
+        .await
+        .map_err(|_| "command_failed".to_string())?
+}
+
+#[tauri::command]
+async fn set_home_layout(
+    account: String,
+    layout: home_layout::HomeLayout,
+) -> Result<home_layout::HomeLayout, String> {
+    tauri::async_runtime::spawn_blocking(move || home_layout::save(&account, layout))
         .await
         .map_err(|_| "command_failed".to_string())?
 }
@@ -2139,6 +2293,8 @@ pub fn run() {
         // the app and the music stay. Alt+F4 and the button in the window's
         // own controls both arrive here, so both do the same thing.
         .on_window_event(|window, event| {
+            #[cfg(desktop)]
+            window_state::event(window, event);
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == "main"
                 && settings::saved_close_to_tray()
@@ -2167,6 +2323,8 @@ pub fn run() {
             //
             // `RUST_LOG` still wins, e.g. `RUST_LOG=librespot=debug bun run app`.
             logging::init();
+            #[cfg(desktop)]
+            window_state::init(app.handle());
 
             // Order matters here, and it is the whole design. The marker from the
             // previous run is *moved aside* rather than overwritten, so the question
@@ -2219,6 +2377,9 @@ pub fn run() {
 
             // The media keys answer from here on, whatever the window is doing.
             app.manage(media_keys::MediaKeys::start(handle.clone()));
+            // Empty until the person allows it and something plays: no thread,
+            // no pipe, nothing at startup (`discord.rs`).
+            app.manage(discord::DiscordState::default());
 
             // The tray, and then the window's first decision: a launch at
             // sign-in starts in it. Only with a tray to come back from — a
@@ -2376,12 +2537,20 @@ pub fn run() {
             set_surface_opacity,
             reset_customisation,
             crossfade_seconds,
+            equalizer_settings,
+            apply_equalizer_settings,
+            set_equalizer_settings,
+            ui_preferences,
+            set_ui_preferences,
             set_crossfade_seconds,
             record_play,
             home_stats,
             history_enabled,
             set_history_enabled,
             clear_history,
+            consent_status,
+            consent_grant,
+            consent_revoke,
             accent,
             set_accent,
             library_sort,
@@ -2389,6 +2558,8 @@ pub fn run() {
             library_organisation,
             set_playlist_preference,
             set_pinned_order,
+            home_layout,
+            set_home_layout,
             library_view,
             set_library_view,
             track_order,
@@ -2426,6 +2597,10 @@ pub fn run() {
     // `Exit`, not `ExitRequested`: the latter fires on the way in and can still be
     // prevented, so clearing the marker there would mark a crash as a clean exit.
     app.run(|_handle, event| {
+        #[cfg(desktop)]
+        if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+            window_state::flush(_handle);
+        }
         if matches!(event, tauri::RunEvent::Exit) {
             // Soloist is a process of ours: it does not outlive the app.
             soloist::stop(_handle);

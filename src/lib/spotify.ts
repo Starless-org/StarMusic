@@ -2,6 +2,7 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useMemo, useSyncExternalStore } from "react";
+import { type HomeLayout, normaliseHomeLayout } from "./homeLayoutModel";
 import { errors, type Lang } from "./i18n";
 import {
   type LibraryOrganisation,
@@ -9,6 +10,7 @@ import {
   type PlaylistPreference,
   pinnedIds,
 } from "./libraryOrganisationModel";
+import type { UiPreferences } from "./uiPreferencesModel";
 
 export async function libraryOrganisation(account: string): Promise<LibraryOrganisation> {
   if (hasBackend()) return invoke("library_organisation", { account });
@@ -40,6 +42,24 @@ export async function setPlaylistPreference(
   if (!preference.pinned && !preference.archived) delete updated[id];
   localStorage.setItem(`star-music:library:${account}`, JSON.stringify(updated));
   return updated;
+}
+
+/** How Home is arranged for this account (`home_layout.rs`). */
+export async function homeLayout(account: string): Promise<HomeLayout> {
+  if (hasBackend())
+    return normaliseHomeLayout(await invoke<HomeLayout>("home_layout", { account }));
+  return normaliseHomeLayout(
+    JSON.parse(localStorage.getItem(`star-music:home:${account}`) ?? "null"),
+  );
+}
+
+export async function setHomeLayout(account: string, layout: HomeLayout): Promise<HomeLayout> {
+  if (hasBackend()) {
+    return normaliseHomeLayout(await invoke<HomeLayout>("set_home_layout", { account, layout }));
+  }
+  const saved = normaliseHomeLayout(layout);
+  localStorage.setItem(`star-music:home:${account}`, JSON.stringify(saved));
+  return saved;
 }
 
 export async function setPinnedOrder(account: string, ids: string[]): Promise<LibraryOrganisation> {
@@ -541,7 +561,25 @@ export async function jamAddToQueue(sessionId: string, trackId: string): Promise
  * in between.
  */
 export function onPlaybackStatus(handler: (status: PlaybackStatus) => void): Promise<UnlistenFn> {
-  return listen<PlaybackStatus>("player://status", (event) => handler(event.payload));
+  return listen<PlaybackStatus>("player://status", (event) => {
+    lastStatus = event.payload;
+    handler(event.payload);
+  });
+}
+
+let lastStatus: PlaybackStatus | null = null;
+
+/**
+ * The last status the player sent, as it arrived — not as the last render saw it.
+ *
+ * **A render can be minutes old.** On the phone, with the app in the
+ * background, Android freezes the page's renders and still delivers the
+ * player's events and the lock screen's keys. A "play" pressed after a pause
+ * read `playing` from the render before the pause, took it for a no-op, and
+ * the music did not come back. What the keys decide on comes from here.
+ */
+export function lastPlaybackStatus(): PlaybackStatus | null {
+  return lastStatus;
 }
 
 /**
@@ -679,10 +717,12 @@ export type NowPlaying = {
   album: string;
   artwork: string | null;
   playing: boolean;
-  /** The phone's only: see `useMediaSession`. Rust ignores what it does not declare. */
+  /** Keeps the phone awake; Discord waits for loading to settle before publishing. */
   loading?: boolean;
   positionMs?: number;
   durationMs?: number;
+  /** Whether the lock screen may drag the bar: off while the DJ talks. */
+  seekable?: boolean;
 };
 
 /**
@@ -699,7 +739,8 @@ export async function mediaSession(now: NowPlaying | null): Promise<void> {
   return invoke<void>("media_session", { now });
 }
 
-export type MediaKey = "play" | "pause" | "next" | "previous";
+/** `seek` comes only from the phone's lock screen, with the position it was dragged to. */
+export type MediaKey = "play" | "pause" | "next" | "previous" | "seek";
 
 /**
  * Subscribe to the media keys — the ones on a keyboard or a headset, and the
@@ -707,7 +748,9 @@ export type MediaKey = "play" | "pause" | "next" | "previous";
  * minimised, because Windows routes them to the media session and not to the
  * focused window (see `media_keys.rs`).
  */
-export function onMediaKey(handler: (key: MediaKey) => void): Promise<UnlistenFn> | null {
+export function onMediaKey(
+  handler: (key: MediaKey, positionMs?: number) => void,
+): Promise<UnlistenFn> | null {
   if (!hasBackend()) return null;
   // The phone's lock screen and headset buttons arrive from Kotlin, which
   // calls this function by name: the same keys, the same handler.
@@ -747,6 +790,32 @@ export function hasBackend(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+export type EqualizerSettings = {
+  enabled: boolean;
+  gains: number[];
+  presets: { name: string; gains: number[] }[];
+};
+
+export function equalizerSettings(): Promise<EqualizerSettings> {
+  return invoke("equalizer_settings");
+}
+
+/** Hear a curve without saving it: what a band calls on every step of a drag. */
+export function applyEqualizerSettings(settings: EqualizerSettings): Promise<void> {
+  return invoke("apply_equalizer_settings", { settings });
+}
+
+export function setEqualizerSettings(settings: EqualizerSettings): Promise<EqualizerSettings> {
+  return invoke("set_equalizer_settings", { settings });
+}
+
+export function readUiPreferences(): Promise<UiPreferences | null> {
+  return invoke("ui_preferences");
+}
+
+export function saveUiPreferences(value: UiPreferences): Promise<void> {
+  return invoke("set_ui_preferences", { value });
+}
 function clampOpacity(value: number): number {
   return Math.min(SURFACE_OPACITY_MAX, Math.max(SURFACE_OPACITY_MIN, Math.round(value)));
 }
@@ -863,6 +932,37 @@ export async function setHistoryEnabled(enabled: boolean): Promise<void> {
 export async function clearHistory(): Promise<void> {
   if (!hasBackend()) return;
   return invoke<void>("clear_history");
+}
+
+/**
+ * The integrations that send something off this machine, with the person's
+ * permission (PRODUCT.md, "Consented integrations"; `consent.rs`).
+ *
+ * **The webview only ever learns booleans.** Whether an integration may send is
+ * decided in Rust, at the moment it sends; these switches are how the person
+ * says yes or no, not the gate itself.
+ */
+export type IntegrationId = "spotify_plays" | "discord_presence" | "connect_device";
+
+export type ConsentStatus = {
+  id: IntegrationId;
+  /** This build can do it. Settings only draws the ones that can. */
+  available: boolean;
+  granted: boolean;
+};
+
+/** No backend, no integrations: nothing to send and nothing to switch. */
+export async function consentStatus(): Promise<ConsentStatus[]> {
+  if (!hasBackend()) return [];
+  return invoke<ConsentStatus[]>("consent_status");
+}
+
+export async function grantConsent(integration: IntegrationId): Promise<ConsentStatus[]> {
+  return invoke<ConsentStatus[]>("consent_grant", { integration });
+}
+
+export async function revokeConsent(integration: IntegrationId): Promise<ConsentStatus[]> {
+  return invoke<ConsentStatus[]>("consent_revoke", { integration });
 }
 
 /** Mirrors `settings::AUDIO_QUALITIES`. */
@@ -1768,6 +1868,7 @@ export async function savePlaylistDetails(
 
 export const keys = {
   libraryOrganisation: (account: string | null) => ["library-organisation", account] as const,
+  homeLayout: (account: string | null) => ["home-layout", account] as const,
   account: ["account"] as const,
   playlists: ["playlists"] as const,
   liked: ["liked-tracks"] as const,
@@ -1893,12 +1994,18 @@ export function useLikedTracks() {
  */
 export const PLAYLIST_STALE_MS = 5 * 60_000;
 
+export function playlistTracksQuery(playlistId: string) {
+  return {
+    queryKey: keys.playlistTracks(playlistId),
+    queryFn: () => invoke<Track[]>("playlist_tracks", { playlistId }),
+    staleTime: PLAYLIST_STALE_MS,
+  };
+}
+
 export function usePlaylistTracks(playlistId: string | null) {
   return useQuery({
-    queryKey: keys.playlistTracks(playlistId ?? ""),
-    queryFn: () => invoke<Track[]>("playlist_tracks", { playlistId }),
+    ...playlistTracksQuery(playlistId ?? ""),
     enabled: Boolean(playlistId),
-    staleTime: PLAYLIST_STALE_MS,
   });
 }
 
@@ -2074,6 +2181,6 @@ declare global {
     /** `NowPlayingCenter.kt`'s bridge, on Android only: `NowPlaying` as JSON, or "null". */
     StarMusicMedia?: { nowPlaying: (json: string) => void };
     /** What Kotlin calls when a lock-screen, notification or headset button is pressed. */
-    __starMusicMediaKey?: (key: MediaKey) => void;
+    __starMusicMediaKey?: (key: MediaKey, positionMs?: number) => void;
   }
 }

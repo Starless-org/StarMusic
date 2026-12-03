@@ -67,8 +67,10 @@ src-tauri/src/
   lib.rs                  comandos Tauri, el registro, el ciclo de vida
   auth.rs                 OAuth y la sesión de librespot
   spclient.rs             la biblioteca, leída por la sesión (ver Regla 7)
+  spclient/plays.rs       los eventos que hacen que una canción cuente en la cuenta
   models.rs               las formas que el frontend ve
   playback.rs             el player de librespot y el volumen
+  equalizer.rs            EQ nativo y perfiles locales; filtra cada paquete al salir de la cola
   voice.rs                la voz del DJ: el sink propio y el audio de la narración
   media_keys.rs           las teclas multimedia y la tarjeta de medios de Windows
   tray.rs                 el ícono de la bandeja y su menú
@@ -78,16 +80,18 @@ src-tauri/src/
   soloist.rs              Spotify Soloist para esas cuentas: descarga, clave, proceso y WebSocket
   settings.rs             lo que sobrevive a un reinicio
   logging.rs              el log local con rotación
+  consent.rs              los permisos de cada integración: qué dejó salir la persona
+  discord.rs              el estado de Discord, por el pipe local, sólo con permiso
 relay/                    el Worker que recibe los reportes y crea los issues
-site/                     la landing en Astro; su texto vive en site/src/i18n (i18next)
+landing-redirect/         el Worker que lleva la dirección vieja de la landing al sitio de Starless
 .agent/                   configuración de agentes (Claude Code y OpenCode)
 docs/updates.md           cómo se publica una versión
 docs/escribir-playlists.md el protocolo para crear una playlist, y cómo se supo
 docs/jam.md               el protocolo de la sesión compartida, y cómo se supo
 docs/android.md           llevar la app a Android: lo que hay que medir antes
-docs/landing-i18n.md      los idiomas de la landing: dónde vive cada texto y cómo se agrega
-docs/landing-hosting.md   dónde se publica la landing (Cloudflare) y qué necesita el workflow
+docs/landing-hosting.md   dónde vive la landing (en Starless-org/Starless) y el redirect que quedó acá
 docs/soloist.md           la salida de emergencia para las cuentas sin claves: el plan con Soloist
+docs/reportar-reproducciones.md que lo escuchado cuente en la cuenta: la receta y lo que falta medir
 ```
 
 **Antes de tocar la creación de playlists, lee `docs/escribir-playlists.md`.** Es
@@ -135,10 +139,19 @@ en ningún proto ni en ninguna issue:
 1. **El audio no pasa por la webview.** El PCM va de librespot al driver del
    sistema. Moverlo a una API del webview rompe las dos promesas que justifican
    la app: arranque y memoria.
-2. **Cero telemetría.** Sólo sale algo de la máquina con un clic, y sólo tras un
-   crash o un feedback. El log es opt-in; nunca por defecto.
-3. **Nada de telemetría, ni de nombre de Spotify.** En ninguna parte: código,
-   docs, íconos, issues.
+2. **Nada sale sin permiso, y nada va al autor.** Analítica para Star Music o su
+   autor: nunca, en ninguna forma. Lo que sale hacia un servicio que eligió la
+   persona —su cuenta de Spotify, Discord— es una **integración con permiso**:
+   apagada por defecto, con un diálogo que dice qué sale, a quién y cuándo,
+   **comprobada en Rust donde sale el byte** (`consent.rs`) y revocable en el
+   acto. Si la persona no acepta, esa integración no existe; el resto de la app
+   funciona igual. La lista de integraciones es cerrada y vive en `PRODUCT.md`
+   ("Consented integrations"): una que no está ahí no se publica. El reporte de
+   crash y el feedback siguen saliendo sólo con un clic, y el log sigue siendo
+   opt-in.
+3. **Nada del nombre ni de la marca de Spotify.** En ninguna parte de la marca:
+   íconos, textos de la app, el estado de Discord, issues. Nombrar el servicio
+   para decir a dónde va un dato (en el diálogo de permiso) no es marca.
 4. **Premium o nada.** Es una restricción de librespot, no una decisión.
 5. **Todo texto pasa por `lib/i18n.ts`**, en los dos idiomas a la vez, escritos
    para que ambos lean natural y no como traducción.
@@ -148,9 +161,12 @@ en ningún proto ni en ninguna issue:
    `bun run version` falla si discrepan. No la edites a mano: una versión sale
    con `bun run release minor` desde `develop` (rama `release/<versión>`, PR) y
    `bun run release finish` (merge y tag). star revisa que la rama, el tag y las
-   notas estén en orden y pregunta. **Las notas se escriben dos veces**, en
-   `CHANGELOG.md` (bajo `## [Sin publicar]`) y en `src/lib/changelog.ts`: la
+   notas estén en orden y pregunta. **Un PR escribe su nota sólo en
+   `CHANGELOG.md`, bajo `## [Sin publicar]`**, en los dos idiomas. Al sacar la
+   versión, la rama `release/<versión>` la copia a `src/lib/changelog.ts`: la
    release de GitHub y la que la app muestra en Diagnóstico son el mismo texto.
+   `changelog.ts` no tiene sección sin publicar, así que una nota escrita ahí
+   desde un PR cae dentro de una versión que ya salió y la reescribe.
    Una beta lleva sufijo (`0.7.0-beta.1`) y sale como prerelease. Ver
    [`docs/updates.md`](docs/updates.md).
 7. **La biblioteca se lee por la sesión, no por la Web API.** Spotify no publica
@@ -427,6 +443,10 @@ en ningún proto ni en ninguna issue:
     nada si Soloist no corre.
   - **En el frontend**, tres códigos en `SESSION_ERRORS` que una cuenta sana no
     recibe nunca.
+  - **`record_play` no reporta la canción a la cuenta con Soloist activo**
+    (`soloist_state.active()`): Soloist es el cliente oficial y reporta sus
+    canciones solo, así que reportarlas también acá las contaría dos veces. El
+    historial local se escribe igual.
   **Un punto de contacto nuevo se agrega a esta lista con su motivo**, o no va.
   Y antes de un PR que toque cualquiera de ellos, la prueba con una cuenta que
   suena, en [`reference/verificar.md`](.agent/skills/star-music/reference/verificar.md).
@@ -1152,6 +1172,15 @@ en ningún proto ni en ninguna issue:
   ganaba y la lista se veía llenarse de a poco. **Si animas algo, que sea un
   transform; si agregas una lista que puede ser larga, pásala por
   `useRowWindow`.**
+- **Un permiso se comprueba donde sale el byte, no donde se dibuja el
+  interruptor.** El interruptor de Ajustes es la idea que el webview tiene del
+  permiso, y el webview puede ir atrasado: un evento perdido, una cuenta que
+  cambió, una versión del texto que subió. Si el módulo que manda algo afuera
+  confía en que el frontend no lo llamaría sin permiso, un frontend
+  desincronizado manda datos que nadie aceptó. Por eso cada integración pregunta
+  `consent::granted(..)` **en la función que hace el pedido**, y no en el
+  comando que la dispara. Y revocar descarta lo pendiente: una cola que se
+  vacía después del "no" es una cola que manda después del "no".
 - **`.agent/` es la copia canónica** de la configuración de agentes. Los shims de
   `.claude/` y `.opencode/` que apuntaban ahí se borraron; para recuperar el
   skill en esas herramientas, `git revert 96cf93c`.

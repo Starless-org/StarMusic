@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AudioLines,
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -53,10 +52,12 @@ import {
   audioQuality,
   BACKGROUND_DEFAULT,
   BACKGROUND_DIM_MAX,
+  type ConsentStatus,
   CROSSFADE_MAX,
   clearBackground,
   clearHistory,
   closeToTray,
+  consentStatus,
   crossfadeSeconds,
   EFFECTS,
   EFFECTS_DEFAULT,
@@ -64,11 +65,14 @@ import {
   type EffectName,
   type Effects,
   explain,
+  grantConsent,
   historyEnabled,
   historyKey,
+  type IntegrationId,
   normalisation,
   pickBackground,
   resetCustomisation,
+  revokeConsent,
   type SoloistStatus,
   SURFACE_OPACITY_DEFAULT,
   SURFACE_OPACITY_MAX,
@@ -116,9 +120,12 @@ import {
   isPublicBuild,
   subscribePublicBuild,
 } from "../lib/version";
+import { ConsentDialog, consentTitle } from "./ConsentDialog";
 import { DevPanel } from "./DevPanel";
+import { EqualizerPanel } from "./EqualizerPanel";
 import { Select } from "./Select";
 import { SmoothSlider } from "./SmoothSlider";
+import { Toggle } from "./Toggle";
 
 type SettingsPanelProps = {
   lang: Lang;
@@ -913,7 +920,7 @@ function PhoneSettings({
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: peek ? 0 : 1, y: 0 }}
       transition={{ ...SPRING_SHEET, opacity: { duration: 0.16 } }}
-      className="glass-sheet fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] z-40 overflow-hidden rounded-card"
+      className="glass-sheet fixed inset-x-3 top-[calc(env(safe-area-inset-top)+12px)] bottom-[max(12px,env(safe-area-inset-bottom))] z-40 overflow-hidden rounded-card"
       role="dialog"
       aria-modal="true"
       aria-label={t.settingsTitle}
@@ -926,7 +933,14 @@ function PhoneSettings({
       >
         {header(t.settingsTitle, onClose, t.close)}
         <div className="flex-1 overflow-y-auto px-4 pb-4">
-          <Group>
+          {/*
+            The card of a `Group`, but not a `Group`: a `Group` hides itself
+            when it holds no `.setting-row`, which is how the search drops the
+            cards it emptied. This list holds buttons, not rows, so as a
+            `Group` it was always hidden and the phone's Settings opened on a
+            title, a version and nothing to tap.
+          */}
+          <div className="overflow-hidden rounded-card border border-white/8 bg-white/4">
             {SECTIONS.map((key) => {
               const Icon = SECTION_ICONS[key];
               return (
@@ -942,7 +956,7 @@ function PhoneSettings({
                 </button>
               );
             })}
-          </Group>
+          </div>
           <div className="mt-4 px-1">
             <p className="text-[12px] text-ink-muted">{t.savedAutomatically}</p>
             {build}
@@ -1184,6 +1198,7 @@ function Audio({
   t: Record<StringKey, string>;
   soloist?: SoloistSettings | null;
 }) {
+  const search = useSearch();
   const [crossfade, setCrossfade] = useState<number | null>(null);
 
   useEffect(() => {
@@ -1287,6 +1302,16 @@ function Audio({
           </span>
         </Row>
       </Group>
+
+      {matchesSearch(
+        search,
+        t.equalizer,
+        `${t.eqHint} ${t.eqBass} ${t.eqTreble} ${t.eqVocal} ${t.eqRock} ${t.eqAcoustic}`,
+      ) && (
+        <div className="setting-row">
+          <EqualizerPanel t={t} soloist={soloist !== null} />
+        </div>
+      )}
 
       {/*
         The history Home reads (`history.rs`). On this machine only, and the
@@ -1875,11 +1900,22 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
                 : undefined
             }
           >
+            {/*
+              **On the phone the scale takes the row, and the number only its
+              own width.** The control goes under the text at the full width
+              there, but the column with the slider and its two ends did not
+              grow: the slider sat at its narrowest, "Transparente" and
+              "Sólido" ran into one word under it, and the number kept the
+              74px it reserves beside a desktop slider. `flex-1` does nothing
+              on the desktop, where the control is as wide as its content.
+            */}
             <span className="flex items-center gap-3">
-              <span className="min-w-[74px] text-right text-[12px] text-ink-faint tabular">
+              <span
+                className={`${isMobile() ? "min-w-[40px]" : "min-w-[74px]"} text-right text-[12px] text-ink-faint tabular`}
+              >
                 {opacity === null ? "…" : `${opacity}%`}
               </span>
-              <span className="flex flex-col gap-1.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <PeekSlider
                   value={opacity ?? SURFACE_OPACITY_DEFAULT}
                   valueText={`${opacity ?? SURFACE_OPACITY_DEFAULT}%`}
@@ -1890,7 +1926,7 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
                   onChange={change}
                   label={t.surfaceOpacity}
                 />
-                <span className="flex justify-between text-[11.5px] text-ink-faint">
+                <span className="flex justify-between gap-3 text-[11.5px] text-ink-faint">
                   <span>{t.surfaceOpacityClear}</span>
                   <span>{t.surfaceOpacitySolid}</span>
                 </span>
@@ -2279,6 +2315,7 @@ function Account({ t, account }: { t: Record<StringKey, string>; account: UserAc
           </>
         )}
       </Group>
+      <Connections t={t} />
       <div className="mt-5">
         <button
           type="button"
@@ -2289,6 +2326,96 @@ function Account({ t, account }: { t: Record<StringKey, string>; account: UserAc
           {t.signOut}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The hint under each integration's row, by id. The rest of its words live in `ConsentDialog`. */
+const CONSENT_HINTS: Record<IntegrationId, StringKey> = {
+  spotify_plays: "consentSpotifyPlaysHint",
+  discord_presence: "consentDiscordPresenceHint",
+  connect_device: "consentConnectDeviceHint",
+};
+
+/**
+ * What the person allowed to leave the machine (PRODUCT.md, "Consented
+ * integrations"), in the account section because most of it is the account's.
+ *
+ * **Switching one on is not a click: it is a dialog.** The switch opens the
+ * permission, and only "Allow" turns it on, so nobody grants anything without
+ * having had what leaves in front of them. Switching one off is a click: taking
+ * back a yes should never be harder than giving it.
+ *
+ * **The switch draws what the backend answered, not what was pressed.** Every
+ * change comes back with the whole status, so a grant the backend refused does
+ * not leave a switch that looks on.
+ *
+ * Only the integrations this build has are drawn. With none, there are no rows,
+ * and the wrapper hides itself the same way a `Group` does: a heading over an
+ * empty card would announce something the app cannot do.
+ */
+function Connections({ t }: { t: Record<StringKey, string> }) {
+  const [statuses, setStatuses] = useState<ConsentStatus[]>([]);
+  const [asking, setAsking] = useState<IntegrationId | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void consentStatus()
+      .then((answer) => {
+        if (alive) setStatuses(answer);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const answer = (change: Promise<ConsentStatus[]>) => {
+    setFailure(null);
+    void change.then(setStatuses).catch((error) => {
+      setFailure(explain(error));
+      void consentStatus()
+        .then(setStatuses)
+        .catch(() => {});
+    });
+  };
+  const closeDialog = useCallback(() => setAsking(null), []);
+
+  return (
+    <div className="mt-5 not-has-[.setting-row]:hidden">
+      <h3 className="px-1 text-[13px] font-semibold">{t.connectionsTitle}</h3>
+      <p className="mt-0.5 mb-2.5 px-1 text-[12px] text-ink-muted">{t.connectionsHint}</p>
+      <Group>
+        {statuses
+          .filter((status) => status.available)
+          .map((status) => (
+            <Row
+              key={status.id}
+              label={consentTitle(t, status.id)}
+              hint={t[CONSENT_HINTS[status.id]]}
+            >
+              <Toggle
+                checked={status.granted}
+                onChange={(on) => (on ? setAsking(status.id) : answer(revokeConsent(status.id)))}
+                label={consentTitle(t, status.id)}
+              />
+            </Row>
+          ))}
+      </Group>
+      {failure && (
+        <p role="alert" className="mt-2 px-1 text-[12px] text-warn-ink">
+          {failure}
+        </p>
+      )}
+      <ConsentDialog
+        t={t}
+        integration={asking}
+        onClose={closeDialog}
+        onAllow={(integration) => {
+          setAsking(null);
+          answer(grantConsent(integration));
+        }}
+      />
     </div>
   );
 }
@@ -2639,9 +2766,15 @@ function Row({
       164px select beside a description leaves the description a column of
       three words. A switch is small enough to stay where it is.
   */
+  /*
+      **Both shapes carry `setting-row`.** Every card hides itself when it
+      holds none —that is how the search drops the cards it emptied— and this
+      shape once went without it: on the phone every card of every section
+      hid, and a section opened on its title and nothing else.
+  */
   if (isMobile() && !(isValidElement(children) && children.type === Toggle)) {
     return (
-      <div className="border-b border-white/8 px-5 py-4 last:border-b-0">
+      <div className="setting-row border-b border-white/8 px-5 py-4 last:border-b-0">
         <p className="relative w-fit text-[13.5px] font-semibold">
           {label}
           {tools}
@@ -2707,44 +2840,4 @@ function useBackendSetting<T>(
     void write(next).catch(() => {});
   };
   return [value, change];
-}
-
-/** Uncontrolled unless `checked` is passed: the audio and account rows are still placeholders. */
-function Toggle({
-  checked,
-  onChange,
-  label,
-}: {
-  checked?: boolean;
-  onChange?: (on: boolean) => void;
-  label?: string;
-} = {}) {
-  const [own, setOwn] = useState(false);
-  const on = checked ?? own;
-  return (
-    <motion.button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={() => {
-        setOwn(!on);
-        onChange?.(!on);
-      }}
-      whileTap={{ scale: 0.94 }}
-      transition={SPRING}
-      className={`relative h-6 w-11 rounded-pill transition-colors duration-200 ${
-        on ? "bg-accent" : "bg-white/14"
-      }`}
-    >
-      <motion.span
-        layout
-        transition={{ type: "spring", stiffness: 520, damping: 34 }}
-        className={`absolute top-1 size-4 rounded-pill bg-[#fff] shadow-sm ${on ? "right-1" : "left-1"}`}
-      />
-      {on && (
-        <Check className="pointer-events-none absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-on-accent" />
-      )}
-    </motion.button>
-  );
 }

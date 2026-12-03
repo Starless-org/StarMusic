@@ -2,7 +2,18 @@ import { Check, ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
 import { MenuItem, MenuPanel } from "./MenuPanel";
 
-export type SelectOption = { value: string; label: string };
+export type SelectOption = { value: string; label: string; group?: string };
+
+/** Consecutive options that share a group, in order. */
+function runs(options: SelectOption[]): { group?: string; options: SelectOption[] }[] {
+  const out: { group?: string; options: SelectOption[] }[] = [];
+  for (const option of options) {
+    const last = out[out.length - 1];
+    if (last && last.group === option.group) last.options.push(option);
+    else out.push({ group: option.group, options: [option] });
+  }
+  return out;
+}
 
 type SelectProps = {
   /** The chosen value. Without it the control keeps one of its own. */
@@ -13,6 +24,7 @@ type SelectProps = {
   options: SelectOption[];
   /** The name of the control, for the people who cannot see it. */
   label?: string;
+  disabled?: boolean;
 };
 
 /**
@@ -34,7 +46,7 @@ type SelectProps = {
  * which DESIGN.md forbids. Out here it floats over the window, measured against
  * the trigger.
  */
-export function Select({ value, defaultValue, onChange, options, label }: SelectProps) {
+export function Select({ value, defaultValue, onChange, options, label, disabled }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [own, setOwn] = useState(defaultValue ?? options[0]?.value ?? "");
   const anchor = useRef<HTMLButtonElement>(null);
@@ -69,33 +81,51 @@ export function Select({ value, defaultValue, onChange, options, label }: Select
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={label}
+        disabled={disabled}
         onClick={() => setOpen((was) => !was)}
-        className="flex min-w-[164px] items-center justify-between gap-2 rounded-pill border border-white/14 bg-white/6 py-2.5 pr-4 pl-4 text-[13px] font-medium transition-colors duration-200 hover:bg-white/10"
+        className="flex min-w-[164px] items-center justify-between gap-2 rounded-pill border border-white/14 bg-white/6 py-2.5 pr-4 pl-4 text-[13px] font-medium transition-colors duration-200 hover:bg-white/10 disabled:pointer-events-none disabled:opacity-40"
       >
         <span className="truncate">{current?.label ?? ""}</span>
         <ChevronDown className="size-4 shrink-0 text-ink-muted" strokeWidth={2} />
       </button>
 
       <MenuPanel
-        open={open}
+        open={open && !disabled}
         onClose={() => setOpen(false)}
         anchor={anchor}
         label={label ?? current?.label ?? ""}
         width={width}
       >
-        {options.map((option) => (
-          <MenuItem
-            key={option.value}
-            label={option.label}
-            selected={option.value === chosen}
-            icon={
-              option.value === chosen ? (
-                <Check className="size-4 text-accent" strokeWidth={2.5} />
-              ) : undefined
-            }
-            onSelect={() => pick(option.value)}
-          />
-        ))}
+        {/* A run of options under one heading is a `group` named by it: a bare
+            heading between options is read as stray text inside the listbox. */}
+        {runs(options).map((run) => {
+          const items = run.options.map((option) => (
+            <MenuItem
+              key={option.value}
+              label={option.label}
+              selected={option.value === chosen}
+              icon={
+                option.value === chosen ? (
+                  <Check className="size-4 text-accent" strokeWidth={2.5} />
+                ) : undefined
+              }
+              onSelect={() => pick(option.value)}
+            />
+          ));
+          if (!run.group) return items;
+          return (
+            // biome-ignore lint/a11y/useSemanticElements: a listbox groups its options with role="group"; a <fieldset> is a form control and has no place in one.
+            <div key={`group:${run.options[0]?.value}`} role="group" aria-label={run.group}>
+              <p
+                aria-hidden="true"
+                className="px-3 pt-3 pb-1 text-[11px] font-medium text-ink-muted"
+              >
+                {run.group}
+              </p>
+              {items}
+            </div>
+          );
+        })}
       </MenuPanel>
     </>
   );

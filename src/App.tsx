@@ -1,9 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronLeft, Search, Settings } from "lucide-react";
+import { ChevronLeft, Search, Settings, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AlbumScreen } from "./components/AlbumScreen";
 import { ArtistScreen } from "./components/ArtistScreen";
 import { AuthGate } from "./components/AuthGate";
@@ -17,7 +24,8 @@ import { LyricsPanel } from "./components/LyricsPanel";
 import { MobileLibrary } from "./components/MobileLibrary";
 import { type MobileTab, MobileTabBar } from "./components/MobileTabBar";
 import { NewPlaylistDialog } from "./components/NewPlaylistDialog";
-import { PlayerBar, type RepeatMode } from "./components/PlayerBar";
+import { PanelResizeHandle } from "./components/PanelResizeHandle";
+import { PlayerBar } from "./components/PlayerBar";
 import { PlaylistContextMenu } from "./components/PlaylistMenu";
 import { PlaylistScreen } from "./components/PlaylistScreen";
 import { QueuePanel } from "./components/QueuePanel";
@@ -28,10 +36,12 @@ import { TopBar } from "./components/TopBar";
 import { TrackList } from "./components/TrackList";
 import { UpdateAlert } from "./components/UpdateAlert";
 import { useBackRoot } from "./lib/back";
-import { type Lang, type StringKey, strings } from "./lib/i18n";
+import { type StringKey, strings } from "./lib/i18n";
 import { organisedPlaylists, useLibraryOrganisation } from "./lib/libraryOrganisation";
 import { SPRING } from "./lib/motion";
+import { PANEL_MAX, PANEL_MIN } from "./lib/panelWidths";
 import {
+  continuedShuffleQueue,
   placeOfSong,
   queueWithAdded,
   queueWithListAdded,
@@ -39,6 +49,11 @@ import {
   unshuffledQueue,
   upNextTracks,
 } from "./lib/queue";
+import {
+  createSidebarRequests,
+  type SidebarRequest,
+  sidebarTransport,
+} from "./lib/sidebarPlayback";
 import {
   type Album,
   type Artist,
@@ -69,20 +84,22 @@ import {
   keys,
   type LibrarySort,
   type LibraryView,
+  lastPlaybackStatus,
   librarySort,
   libraryView,
   listCount,
   loadBackground,
   MIN_LISTENED_MS,
+  mediaSession,
   onAudioKeys,
   onDjVoice,
   onPlaybackStatus,
   onSoloistStatus,
-  PLAYLIST_STALE_MS,
   type PlaybackStatus,
   type PlayContext,
   type Playlist,
   playerStatus,
+  playlistTracksQuery,
   playTrack,
   type RadioContext,
   radioMore,
@@ -117,7 +134,9 @@ import {
   usePlaylists,
   usePlaylistTracks,
 } from "./lib/spotify";
+import { useUiPreference, useUiPreferenceError } from "./lib/uiPreferences";
 import { checkForUpdate, newerVersion, subscribeUpdate, updateState } from "./lib/updater";
+import { nowPlayingOf } from "./lib/usePlayerKeys";
 import { useSearch } from "./lib/useSearch";
 import { isMobile } from "./lib/version";
 
@@ -266,6 +285,18 @@ function fadeMask(above: boolean, below: boolean): string | undefined {
 type Detail = { kind: "artist"; artist: Artist } | { kind: "album"; album: Album };
 
 /**
+ * The phone page's entrance for each way it moved. **Written out whole, never
+ * built as `page-${move}`:** Tailwind only emits a utility it finds spelled
+ * out in the source, so the built name shipped the keyframes and no class, and
+ * the pages arrived with no motion at all.
+ */
+const PAGE_ENTRANCE = {
+  forward: "page-forward",
+  back: "page-back",
+  tab: "page-tab",
+} as const;
+
+/**
  * A new order for the queue, with the song that is playing left where it is.
  *
  * Two properties make this usable rather than merely random. The current song
@@ -308,15 +339,29 @@ const MOBILE = isMobile();
 export default function App() {
   const effect = useEffectsSettings();
   const background = useBackground();
-  const [lang, setLang] = useState<Lang>("es");
+  const [lang, setLang] = useUiPreference("language");
+  const preferenceError = useUiPreferenceError();
+  const [dismissedPreferenceError, setDismissedPreferenceError] = useState<string | null>(null);
   const [active, setActive] = useState<StringKey>("navHome");
-  const [libraryOpen, setLibraryOpen] = useState(true);
+  const [libraryOpen, setLibraryOpen] = useUiPreference("libraryOpen");
+  const [libraryWidth, setLibraryWidth] = useUiPreference("libraryWidth");
+  const [queueWidth, setQueueWidth] = useUiPreference("queueWidth");
+  // Cap both columns against the same viewport so the content keeps breathing room.
+  const [panelViewport, setPanelViewport] = useState(window.innerWidth);
+  useEffect(() => {
+    const resize = () => setPanelViewport(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const panelMax = Math.max(PANEL_MIN, Math.min(PANEL_MAX, (panelViewport - 420) / 2));
+  const libraryPanelWidth = Math.min(libraryWidth, panelMax);
+  const queuePanelWidth = Math.min(queueWidth, panelMax);
   /**
    * The library is a strip of covers by default, and this is the whole reason the
    * content has room. 72px of riel versus 240px of names: the playlist's artwork
    * already carries it, and the name is in the header over the list it opens.
    */
-  const [libraryCollapsed, setLibraryCollapsed] = useState(true);
+  const [libraryCollapsed, setLibraryCollapsed] = useUiPreference("libraryCollapsed");
   /**
    * Below this width the library is the riel, whatever was chosen.
    *
@@ -332,10 +377,13 @@ export default function App() {
    *
    * A queue you have to go looking for is a queue nobody reads, and the button that
    * opens it sits next to the volume looking like one more control. Nothing else
-   * had to change: it already survives navigation, and Escape, the X and the button
+   * had to change: it already survives navigation, and the X and the button
    * are the only ways out.
    */
-  const [queueOpen, setQueueOpen] = useState(!MOBILE);
+  const [preferredQueueOpen, setPreferredQueueOpen] = useUiPreference("queueOpen");
+  const [mobileQueueOpen, setMobileQueueOpen] = useState(false);
+  const queueOpen = MOBILE ? mobileQueueOpen : preferredQueueOpen;
+  const setQueueOpen = MOBILE ? setMobileQueueOpen : setPreferredQueueOpen;
   const [lyricsOpen, setLyricsOpen] = useState(false);
   /** The lyrics over the whole screen. Only means something while they are open. */
   const [cinema, setCinema] = useState(false);
@@ -351,6 +399,22 @@ export default function App() {
   useEffect(() => {
     setLibraryList(false);
   }, [activeItem]);
+  /**
+   * On the phone, the tab a playlist was opened from when it was not the
+   * library's own list: back returns there, and not to a list the person never
+   * saw. `null` is the library's list, which is where a playlist lives.
+   */
+  const [cameFrom, setCameFrom] = useState<MobileTab | null>(null);
+  /** Where Home was scrolled when a playlist was opened from it. */
+  const homeScroll = useRef(0);
+  const restoreScroll = useRef<number | null>(null);
+  /**
+   * Which way the phone's page moved, read by the page's entrance: deeper
+   * comes in from the right, back from the left, and a tab rises in place.
+   * A ref and not state because it is decided in the same click that moves
+   * the page, and the page reads it in that render.
+   */
+  const pageMove = useRef<"forward" | "back" | "tab">("tab");
   const [settingsOpen, setSettingsOpen] = useState(false);
   /**
    * The feedback form lives up here, outside `AuthGate`, because the people who
@@ -763,8 +827,8 @@ export default function App() {
    * done — so putting these in Rust would mean teaching it a queue it does not
    * otherwise have any use for.
    */
-  const [shuffle, setShuffle] = useState(false);
-  const [repeat, setRepeat] = useState<RepeatMode>("off");
+  const [shuffle, setShuffle] = useUiPreference("shuffle");
+  const [repeat, setRepeat] = useUiPreference("repeat");
   const queryClient = useQueryClient();
   const t = strings[lang];
   setErrorLanguage(lang);
@@ -930,7 +994,22 @@ export default function App() {
    */
   const intent = useRef(0);
 
-  const [queue, setQueue] = useState<Queue | null>(null);
+  const [queue, setQueueState] = useState<Queue | null>(null);
+  /**
+   * The same queue, readable right now — from a listener, without a render.
+   *
+   * **A station keeps growing while the phone sleeps.** With the page frozen in
+   * the background (see `loadedRef`), the DJ's and the radio's next pages
+   * still arrive, but the render that would hand them to `advance` does not:
+   * the station played what it had and stopped. Every write goes through
+   * `setQueue`, so this is never behind the state.
+   */
+  const queueRef = useRef<Queue | null>(null);
+  const setQueue = useCallback((next: Queue | null | ((current: Queue | null) => Queue | null)) => {
+    const value = typeof next === "function" ? next(queueRef.current) : next;
+    queueRef.current = value;
+    setQueueState(value);
+  }, []);
   const queueOverride = queue?.tracks ?? null;
   /**
    * Which list the history should say a song came from.
@@ -964,7 +1043,7 @@ export default function App() {
             : null;
       setQueue(tracks ? { tracks, lines: {}, source: "list", context } : null);
     },
-    [moveTo],
+    [moveTo, setQueue],
   );
   /**
    * The DJ, while it is being asked for and while it could not be read.
@@ -1034,6 +1113,14 @@ export default function App() {
 
   const libraryTracks = isLiked ? (liked.data ?? []) : (playlistTracks.data ?? []);
   const visibleTracks = queueOverride ?? libraryTracks;
+  /** The screen's list, for `tracksNow`: it only changes with a render, so this keeps up. */
+  const libraryRef = useRef(libraryTracks);
+  libraryRef.current = libraryTracks;
+  /**
+   * `visibleTracks`, as it is now and not as the last render saw it: what the
+   * decisions that can run with the page frozen read (`advance`, `placeOf`).
+   */
+  const tracksNow = useCallback(() => queueRef.current?.tracks ?? libraryRef.current, []);
 
   /**
    * What to say when a playlist will not load.
@@ -1052,6 +1139,8 @@ export default function App() {
   // Playback state arrives as events, not as a query. Polling a player that only
   // changes when the user presses something is a timer that never earns its keep.
   const [status, setStatus] = useState<PlaybackStatus | null>(null);
+  /** What a status makes the app do; called by the listener itself; assigned further down. */
+  const onStatusRef = useRef<(next: PlaybackStatus) => void>(() => {});
   /**
    * The last track the user asked for.
    *
@@ -1060,7 +1149,23 @@ export default function App() {
    * honest than looking it up again — if the list is stale, the bar shows what was
    * actually played.
    */
-  const [loadedTrack, setLoadedTrack] = useState<Track | null>(null);
+  const [loadedTrack, setLoadedTrackState] = useState<Track | null>(null);
+  /**
+   * The same track, readable right now — from a listener, without a render.
+   *
+   * **On the phone, a page left in the background stops rendering.** A few
+   * minutes after the app goes behind, Android freezes everything the page
+   * schedules for itself —timers, `MessageChannel`, `fetch`, and so React's
+   * renders and effects— and keeps running only what is pushed into it from
+   * outside: the backend's events and the lock screen's keys. What has to
+   * happen then (the next song, the lock screen's card) reads this ref and
+   * not the state, which stays where the last render left it.
+   */
+  const loadedRef = useRef<Track | null>(null);
+  const setLoadedTrack = useCallback((track: Track | null) => {
+    loadedRef.current = track;
+    setLoadedTrackState(track);
+  }, []);
 
   /**
    * Whether the bar is on screen.
@@ -1115,6 +1220,10 @@ export default function App() {
     const unlisten = onPlaybackStatus((next) => {
       heard = true;
       setStatus(next);
+      // **Inside the event, not in an effect.** With the page frozen in the
+      // background an effect never runs, and the song that ended stayed the
+      // last one: see `loadedRef`.
+      onStatusRef.current(next);
       // Play met the refusal: the warning comes back, even after "not now".
       // It is the one moment the person is asking for exactly what it offers.
       if (next.error === "keys_refused") {
@@ -1125,7 +1234,9 @@ export default function App() {
     // promise from the effect would leave a dangling subscription behind.
     void playerStatus()
       .then((next) => {
-        if (!heard) setStatus(next);
+        if (heard) return;
+        setStatus(next);
+        onStatusRef.current(next);
       })
       .catch(() => {});
     return () => {
@@ -1173,7 +1284,7 @@ export default function App() {
     return () => {
       unlisten.then((off) => off());
     };
-  }, [moveTo]);
+  }, [moveTo, setLoadedTrack]);
 
   /**
    * The words for whatever is sounding.
@@ -1195,8 +1306,15 @@ export default function App() {
    */
   const closeLyrics = useCallback(() => setLyricsOpen(false), []);
 
+  const [sidebarRequests] = useState(() => createSidebarRequests(() => intent.current));
+  const [sidebarPending, setSidebarPending] = useState<(SidebarRequest & { id: string }) | null>(
+    null,
+  );
+  const [sidebarError, setSidebarError] = useState<string | null>(null);
+
   const onPlay = useCallback(
     (track: Track, at?: number) => {
+      setSidebarError(null);
       // A deliberate choice clears the advance guard. Without this, replaying the
       // same track by hand would still carry the previous "already handled this
       // ending" mark, and the next finish would be silently ignored.
@@ -1223,7 +1341,7 @@ export default function App() {
         console.error("Star Music: no se pudo reproducir", explain(e));
       });
     },
-    [moveTo, visibleTracks],
+    [moveTo, visibleTracks, setLoadedTrack],
   );
 
   /**
@@ -1263,7 +1381,23 @@ export default function App() {
    * randomness behind it.
    */
   const playShuffled = useCallback(
-    (tracks: Track[], track: Track, context: RadioContext | null = null) => {
+    (tracks: Track[], track: Track, context: RadioContext | null = null, keepCycle = false) => {
+      const current = queueRef.current;
+      const edit = keepCycle
+        ? continuedShuffleQueue(
+            current,
+            queueAtRef.current,
+            track,
+            context,
+            likedOnScreen.current && historySource.current?.id === "liked",
+          )
+        : null;
+      if (edit && current) {
+        setQueue({ ...current, tracks: edit.tracks });
+        onPlay(track, edit.at);
+        return;
+      }
+      setSidebarError(null);
       advancedRef.current = null;
       setLoadedTrack(track);
       setQueueOverride(shuffleFrom(tracks, track.id), context);
@@ -1278,7 +1412,13 @@ export default function App() {
         console.error("Star Music: no se pudo reproducir", explain(e));
       });
     },
-    [moveTo, setQueueOverride],
+    [
+      moveTo,
+      onPlay,
+      setQueueOverride,
+      setLoadedTrack, // El orden de la lista queda guardado: apagar el aleatorio lo devuelve.
+      setQueue,
+    ],
   );
 
   // Only once audio is actually flowing. During the load, `loading` is true and
@@ -1334,25 +1474,36 @@ export default function App() {
       .catch(() => {});
   }, [queryClient]);
 
-  useEffect(() => {
-    const id = status?.trackId ?? null;
+  /**
+   * Called by the player's listener with every status (`onStatusRef`), not
+   * from an effect over `status`.
+   *
+   * **The history is mostly written with the phone in a pocket.** With the
+   * page frozen in the background an effect never runs, and when the page
+   * woke up it saw only the last status: the songs in between had started and
+   * ended without a turn, and were never written. It reads the queue and the
+   * loaded song from their refs for the same reason.
+   */
+  const noteListening = (next: PlaybackStatus) => {
+    const id = next.trackId;
     if (listening.current && listening.current.track.id !== id) flushListening();
     if (!id) return;
     if (!listening.current) {
+      const loaded = loadedRef.current;
       const track =
-        queue?.tracks.find((item) => item.id === id) ??
-        (loadedTrack?.id === id ? loadedTrack : null);
+        queueRef.current?.tracks.find((item) => item.id === id) ??
+        (loaded?.id === id ? loaded : null);
       if (!track) return;
       listening.current = { track, context: historySource.current, heardMs: 0, since: null };
     }
     const turn = listening.current;
-    if (status?.playing && turn.since === null) turn.since = Date.now();
-    if (!status?.playing && turn.since !== null) {
+    if (next.playing && turn.since === null) turn.since = Date.now();
+    if (!next.playing && turn.since !== null) {
       turn.heardMs += Date.now() - turn.since;
       turn.since = null;
     }
-    if (status?.finished) flushListening();
-  }, [status?.trackId, status?.playing, status?.finished, queue, loadedTrack, flushListening]);
+    if (next.finished) flushListening();
+  };
 
   useEffect(() => {
     window.addEventListener("beforeunload", flushListening);
@@ -1488,7 +1639,7 @@ export default function App() {
         console.error("Star Music: no se pudo reproducir", explain(e));
       });
     },
-    [moveTo, visibleTracks],
+    [moveTo, visibleTracks, setLoadedTrack],
   );
 
   /**
@@ -1551,7 +1702,7 @@ export default function App() {
       // estado guarda lo que dijo el servicio y nada más.
       setDjVoice({ id: voice, speaker: narration?.speaker ?? null, line: narration?.line ?? null });
     },
-    [moveTo],
+    [moveTo, setLoadedTrack],
   );
 
   /**
@@ -1636,7 +1787,7 @@ export default function App() {
           console.error("Star Music: la radio no siguió a la lista", explain(e));
         });
     },
-    [queue?.context, visibleTracks, playDirect],
+    [queue?.context, visibleTracks, playDirect, setQueue],
   );
 
   /**
@@ -1713,7 +1864,12 @@ export default function App() {
           radioStarting.current = false;
         });
     },
-    [moveTo],
+    [
+      moveTo,
+      setLoadedTrack, // **La cola es la canción elegida y nada más.** Y es una estación desde el
+      // primer momento, porque la radio la va a seguir llenando.
+      setQueue,
+    ],
   );
 
   /**
@@ -1731,8 +1887,8 @@ export default function App() {
    * primera canción.
    */
   const placeOf = useCallback(
-    (songId: string) => placeOfSong(queueAtRef.current, visibleTracks, songId),
-    [visibleTracks],
+    (songId: string) => placeOfSong(queueAtRef.current, tracksNow(), songId),
+    [tracksNow],
   );
 
   const advance = useCallback(
@@ -1744,11 +1900,17 @@ export default function App() {
       // Sin canción —nada sonando— se usa el lugar recordado: es lo que había
       // antes de que el lugar se resolviera por canción.
       const place = ended ? placeOf(ended) : queueAtRef.current;
+      // **La cola de ahora, no la del último render**: con la página congelada
+      // en el teléfono, las páginas nuevas de la estación sólo están acá
+      // (`queueRef`).
+      const tracks = tracksNow();
+      const source = queueRef.current?.source;
+      const sounding = loadedRef.current;
 
       if (repeat === "one") {
         // **La que está sonando es la del lugar**, no la primera con ese id: la
         // cola puede tener la misma canción dos veces.
-        const current = visibleTracks[place] ?? loadedTrack;
+        const current = tracks[place] ?? sounding;
         if (current) {
           playDirect(current, place);
           return true;
@@ -1760,12 +1922,12 @@ export default function App() {
       // buscarla por su id encuentra la primera: la que ya sonó. Desde ahí, "el
       // siguiente" es una canción del pasado, y la app salta para atrás.
       const at = place + 1;
-      const next = visibleTracks[at];
+      const next = tracks[at];
       if (next) {
         // **La estación pide la canción como la pide el DJ:** primero la frase,
         // si la hay, y después la música. Una lista no tiene frases, y la radio
         // tampoco —la radio es música y nada más—.
-        if (queue?.source === "dj") {
+        if (source === "dj") {
           void playStationTrack(next, at);
           return true;
         }
@@ -1773,8 +1935,8 @@ export default function App() {
         return true;
       }
       // Out of tracks. Only repeat-all brings the first one back.
-      if (repeat === "all" && visibleTracks[0]) {
-        playDirect(visibleTracks[0], 0);
+      if (repeat === "all" && tracks[0]) {
+        playDirect(tracks[0], 0);
         return true;
       }
       // **La lista se acabó y la música no se corta.** Spotify sigue con música
@@ -1784,8 +1946,8 @@ export default function App() {
       // **Una radio que se acaba no se vuelve a sembrar.** Si la cola ya era una
       // radio, la estación llegó al final de lo que el servicio tiene y no hay a
       // dónde ir: seguir sembrando sería una radio de la radio, sin fin.
-      if (queue?.source !== "radio") {
-        const seed = visibleTracks[place] ?? loadedTrack;
+      if (source !== "radio") {
+        const seed = tracks[place] ?? sounding;
         if (seed) {
           continueWithRadio(seed, place);
           return true;
@@ -1793,21 +1955,12 @@ export default function App() {
       }
       return false;
     },
-    [
-      repeat,
-      visibleTracks,
-      loadedTrack,
-      playDirect,
-      queue?.source,
-      playStationTrack,
-      placeOf,
-      continueWithRadio,
-    ],
+    [repeat, tracksNow, playDirect, playStationTrack, placeOf, continueWithRadio],
   );
 
-  useEffect(() => {
-    if (!status?.finished) return;
-    const ended = status.trackId;
+  const advanceOnEnd = (next: PlaybackStatus) => {
+    if (!next.finished) return;
+    const ended = next.trackId;
     if (!ended) return;
     // **El final tiene que ser el de la canción que se está esperando.** El
     // usuario puede apretar siguiente mientras la anterior todavía termina, y
@@ -1823,7 +1976,7 @@ export default function App() {
       // or arriving from a different list — can still take over cleanly.
       advancedRef.current = null;
     }
-  }, [status?.finished, status?.trackId, advance]);
+  };
 
   /**
    * Una canción que vuelve a sonar es un final nuevo esperando.
@@ -1837,12 +1990,12 @@ export default function App() {
    * otra vez, que es el único momento que dice "es otra vuelta de la misma
    * canción".
    */
-  useEffect(() => {
-    if (!status?.playing) return;
+  const releaseOnReplay = (next: PlaybackStatus) => {
+    if (!next.playing) return;
     if (advancedRef.current === null) return;
-    if (advancedRef.current !== status.trackId) return;
+    if (advancedRef.current !== next.trackId) return;
     advancedRef.current = null;
-  }, [status?.playing, status?.trackId]);
+  };
 
   /**
    * Skip past a track that will not play.
@@ -1870,14 +2023,11 @@ export default function App() {
    * backend is opening another player underneath.
    */
   const failures = useRef(0);
-  useEffect(() => {
-    if (status?.playing) failures.current = 0;
-  }, [status?.playing]);
-
-  useEffect(() => {
-    if (!status?.error || !status.trackId) return;
-    if (SESSION_ERRORS.has(status.error)) return;
-    const failed = status.trackId;
+  const skipOnFailure = (next: PlaybackStatus) => {
+    if (next.playing) failures.current = 0;
+    if (!next.error || !next.trackId) return;
+    if (SESSION_ERRORS.has(next.error)) return;
+    const failed = next.trackId;
     // **El error tiene que ser de la canción que se está esperando.** Uno viejo,
     // de una canción que ya se cambió, no salta nada: la app ya está playing
     // otra cosa y saltar sería poner una tercera encima.
@@ -1893,7 +2043,65 @@ export default function App() {
 
     advancedRef.current = failed;
     if (!advance(failed)) advancedRef.current = null;
-  }, [status?.error, status?.trackId, advance]);
+  };
+
+  /**
+   * Tell the phone's lock screen about a song that changed while the page sleeps.
+   *
+   * The card is normally `useMediaSession`'s, from the bar — an effect, so in
+   * the background it froze on the song that ended: the lock screen showed the
+   * old title, and its play/pause button sent the opposite of what was true.
+   * Only while hidden, and only when the song or its state changed: the
+   * position goes with each change and the lock screen moves its own bar.
+   * The DJ talking is left to the bar, which knows what to call it.
+   */
+  const lockScreenSaid = useRef("");
+  useEffect(() => {
+    // The bar may have said something else while the page was in front.
+    const forget = () => {
+      lockScreenSaid.current = "";
+    };
+    document.addEventListener("visibilitychange", forget);
+    return () => document.removeEventListener("visibilitychange", forget);
+  }, []);
+  const showOnLockScreen = (next: PlaybackStatus) => {
+    if (!document.hidden || !window.StarMusicMedia || djPending.current) return;
+    const track = loadedRef.current;
+    if (!track || next.trackId !== track.id) return;
+    const said = `${track.id}|${next.playing}|${next.loading}`;
+    if (said === lockScreenSaid.current) return;
+    lockScreenSaid.current = said;
+    const duration = next.durationMs || track.duration_ms || 0;
+    void mediaSession(
+      nowPlayingOf(track, next.playing, next.loading, next.positionMs, duration),
+    ).catch(() => {});
+  };
+
+  /**
+   * What a status from the player makes the app do: move the queue, and keep
+   * the phone's lock screen up to date.
+   *
+   * **Called by the listener, not by effects.** These used to be four effects
+   * over `status`, and an effect runs after a render. On the phone, a few
+   * minutes after the app goes behind, Android freezes the page's own work —
+   * React's renders included— and only what arrives from outside still runs:
+   * the song ended, Rust said so, the page heard it, and the next one never
+   * came. Measured on a Galaxy S22: the end arrived at 11:08:01 and nothing
+   * played until the phone was unlocked. The guards (`asked`, `advancedRef`)
+   * already made each of these safe to call once per status.
+   *
+   * Reassigned on every render so it reads the queue the screen last had;
+   * while frozen, nothing that it reads changes except through refs.
+   */
+  onStatusRef.current = (next: PlaybackStatus) => {
+    noteListening(next);
+    advanceOnEnd(next);
+    releaseOnReplay(next);
+    skipOnFailure(next);
+    showOnLockScreen(next);
+    // After the advance: the song that just started is what the station counts from.
+    topUpStationRef.current();
+  };
 
   const onNext = useCallback(() => {
     // **Con el DJ hablando, "siguiente" es "cállate y seguí".**
@@ -1930,8 +2138,13 @@ export default function App() {
     // **"Siguiente" avanza desde la canción que está sonando**, y esa se
     // resuelve por id: la lista pudo haber cambiado mientras sonaba, y el
     // número guardado dice dónde estaba, no dónde está.
-    advance(status?.trackId ?? loadedTrack?.id);
-  }, [advance, moveTo, repeat, visibleTracks, playDirect, status?.trackId, loadedTrack]);
+    //
+    // **Y la que está sonando se pregunta al player, no al último render.** En
+    // el teléfono, con la página congelada, el render es de antes de que la
+    // cola avanzara sola: "siguiente" desde la pantalla de bloqueo avanzaba
+    // desde la canción que ya había terminado y volvía a poner la que sonaba.
+    advance(lastPlaybackStatus()?.trackId ?? loadedRef.current?.id);
+  }, [advance, moveTo, repeat, visibleTracks, playDirect, setLoadedTrack]);
 
   const onPrevious = useCallback(() => {
     // The Spotify convention, and the one people already have in their fingers:
@@ -1939,8 +2152,10 @@ export default function App() {
     // the threshold, "previous" on a three-minute song means "skip back" and there
     // is no way to restart what you are listening to.
     const restartAfter = 3_000;
-    if ((status?.positionMs ?? 0) > restartAfter && loadedTrack) {
-      playDirect(loadedTrack, queueAtRef.current);
+    // Read now, not from the render: see `onNext`.
+    const sounding = loadedRef.current;
+    if ((lastPlaybackStatus()?.positionMs ?? 0) > restartAfter && sounding) {
+      playDirect(sounding, queueAtRef.current);
       return;
     }
     // **Atrás es el lugar anterior de la cola**, y no "la canción anterior por
@@ -1951,7 +2166,7 @@ export default function App() {
     else if (repeat === "all" && visibleTracks[visibleTracks.length - 1]) {
       playDirect(visibleTracks[visibleTracks.length - 1], visibleTracks.length - 1);
     }
-  }, [status?.positionMs, loadedTrack, repeat, visibleTracks, playDirect]);
+  }, [repeat, visibleTracks, playDirect]);
 
   /**
    * Shuffle decides the order once, here, instead of at every jump.
@@ -2002,7 +2217,7 @@ export default function App() {
     // **El orden nuevo deja la canción que suena adelante**, así que el lugar
     // en la cola también es el primero.
     moveTo(0);
-  }, [shuffle, queue, moveTo]);
+  }, [shuffle, queue, moveTo, setQueue, setShuffle]);
 
   /**
    * Ask once at startup whether there is a newer Star Music.
@@ -2163,6 +2378,8 @@ export default function App() {
    */
   const onPlayDj = useCallback(
     async (playlist: Playlist) => {
+      intent.current += 1;
+      setSidebarError(null);
       setDjUnavailable(false);
       setDjBusy(true);
       try {
@@ -2194,7 +2411,7 @@ export default function App() {
         setDjBusy(false);
       }
     },
-    [playStationTrack],
+    [playStationTrack, setQueue],
   );
 
   /**
@@ -2239,11 +2456,19 @@ export default function App() {
    * un render de más por cada uno.
    */
   const stationFetching = useRef(false);
-  useEffect(() => {
+  /**
+   * **Lee la cola de ahora, y la llama también el listener del player.** Con
+   * la página congelada en el teléfono este efecto no corre, y la estación
+   * tocaba lo que tenía y se callaba (ver `queueRef`). El efecto se queda para
+   * lo que pasa sin que el player diga nada: una estación que acaba de llegar.
+   */
+  const topUpStation = () => {
+    const queue = queueRef.current;
     if (!queue || queue.source === "list") return;
     // **La cuenta es de la estación, no del panel.** El panel no tiene "a
     // continuación" mientras no suena nada, y la estación sí tiene que saber
     // cuánto le queda de su página.
+    const stationLeft = Math.max(0, queue.tracks.length - (queueAtRef.current + 1));
     if (stationLeft > DJ_TOP_UP) return;
     if (stationFetching.current) return;
     // **Una estación que todavía no tiene su primera página no pide una
@@ -2286,6 +2511,12 @@ export default function App() {
       .finally(() => {
         stationFetching.current = false;
       });
+  };
+  const topUpStationRef = useRef(topUpStation);
+  topUpStationRef.current = topUpStation;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `queue` and `stationLeft` are the triggers; the function reads the refs they mirror.
+  useEffect(() => {
+    topUpStationRef.current();
   }, [queue, stationLeft]);
 
   /**
@@ -2314,6 +2545,48 @@ export default function App() {
       playShuffled(list, list[Math.floor(Math.random() * list.length)], playlistContext);
     },
     [shuffle, playFrom, playShuffled, playlistContext],
+  );
+
+  const sidebarPlayback = sidebarTransport(queue, status, loadedTrack?.id ?? null);
+  const onPlayFromSidebar = useCallback(
+    async (id: string) => {
+      const request = sidebarRequests.begin();
+      if (sidebarPlayback?.id === id) {
+        setSidebarPending(null);
+        setSidebarError(null);
+        try {
+          await togglePlayback();
+        } catch (error) {
+          setSidebarError(explain(error));
+        }
+        return;
+      }
+      setSidebarPending({ id, ...request });
+      setSidebarError(null);
+      try {
+        // Share the prefetched list, but carry the clicked playlist's context:
+        // the screen can still be showing an entirely different playlist.
+        await sidebarRequests.load(
+          request,
+          () => queryClient.fetchQuery(playlistTracksQuery(id)),
+          (tracks) => {
+            if (tracks.length === 0) {
+              setSidebarError(t.emptyList);
+              return;
+            }
+            const context: RadioContext = { kind: "playlist", id };
+            if (shuffle)
+              playShuffled(tracks, tracks[Math.floor(Math.random() * tracks.length)], context);
+            else playFrom(tracks, tracks[0], context);
+          },
+        );
+      } catch (error) {
+        if (sidebarRequests.current(request)) setSidebarError(explain(error));
+      } finally {
+        setSidebarPending((current) => (current?.request === request.request ? null : current));
+      }
+    },
+    [queryClient, shuffle, playShuffled, playFrom, t.emptyList, sidebarPlayback, sidebarRequests],
   );
 
   /**
@@ -2398,11 +2671,7 @@ export default function App() {
       if (prefetchTimer.current !== null) clearTimeout(prefetchTimer.current);
       prefetchTimer.current = setTimeout(() => {
         prefetchTimer.current = null;
-        void queryClient.prefetchQuery({
-          queryKey: keys.playlistTracks(playlistId),
-          queryFn: () => invoke<Track[]>("playlist_tracks", { playlistId }),
-          staleTime: PLAYLIST_STALE_MS,
-        });
+        void queryClient.prefetchQuery(playlistTracksQuery(playlistId));
       }, PREFETCH_REST_MS);
     },
     [queryClient],
@@ -2458,6 +2727,8 @@ export default function App() {
 
   const onSelectTab = useCallback(
     (tab: MobileTab) => {
+      pageMove.current = "tab";
+      setCameFrom(null);
       setLyricsOpen(false);
       setDetail(null);
       // A search's results are the search tab's; they would otherwise cover
@@ -2477,10 +2748,41 @@ export default function App() {
    * list, another tab back to Home. Home is where the app starts, and there
    * the button sends the app behind the others (`lib/back.ts`).
    */
+  /**
+   * A playlist opened from Home is opened in the library —that is where its
+   * list lives— and back used to land on the library's list, a screen the
+   * person never passed through. Now it returns where they were, scrolled
+   * where they were.
+   */
+  const openFromHome = useCallback((id: string) => {
+    homeScroll.current = mainRef.current?.scrollTop ?? 0;
+    pageMove.current = "forward";
+    setCameFrom("navHome");
+    setActiveItem(id);
+    // Explicitly, and not only through the effect on `activeItem`: opening
+    // the playlist that was already the active one changes no id, the effect
+    // never ran, and Liked Songs opened onto the library's list instead.
+    setLibraryList(false);
+    setActive("navLibrary");
+    setLyricsOpen(false);
+    setDetail(null);
+  }, []);
+
+  const leavePlaylist = useCallback(() => {
+    pageMove.current = "back";
+    if (cameFrom) {
+      setCameFrom(null);
+      restoreScroll.current = homeScroll.current;
+      setActive(cameFrom);
+    } else setLibraryList(true);
+  }, [cameFrom]);
+
   useBackRoot(() => {
-    if (detail) setDetail(null);
-    else if (mobileTab === "navSearch" && showResults) leaveResults();
-    else if (mobileTab === "navLibrary" && !libraryList) setLibraryList(true);
+    if (detail) {
+      pageMove.current = "back";
+      setDetail(null);
+    } else if (mobileTab === "navSearch" && showResults) leaveResults();
+    else if (mobileTab === "navLibrary" && !libraryList) leavePlaylist();
     else if (mobileTab !== "navHome") onSelectTab("navHome");
     else return false;
     return true;
@@ -2488,26 +2790,18 @@ export default function App() {
 
   const onCycleRepeat = useCallback(() => {
     setRepeat((mode) => (mode === "off" ? "all" : mode === "all" ? "one" : "off"));
-  }, []);
+  }, [setRepeat]);
 
-  /**
-   * Escape backs out of whatever is open.
-   *
-   * The library is in here for the same reason the other two are, and it was the
-   * only way out of a state that had none: below `lg` the sidebar is a sheet, and
-   * on a window narrower than the search field there is nothing else to click.
-   */
+  /** Escape dismisses settings while preserving the user's docked panels. */
   useEffect(() => {
-    if (!settingsOpen && !queueOpen && !libraryOpen) return;
+    if (!settingsOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setSettingsOpen(false);
-      setQueueOpen(false);
-      setLibraryOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [settingsOpen, queueOpen, libraryOpen]);
+  }, [settingsOpen]);
 
   /**
    * Which main surface is on, and only one of them draws a heading.
@@ -2705,7 +2999,7 @@ export default function App() {
       });
       moveTo(edit.at);
     },
-    [queue, visibleTracks, moveTo],
+    [queue, visibleTracks, moveTo, setQueue],
   );
 
   /**
@@ -2735,7 +3029,7 @@ export default function App() {
       });
       moveTo(edit.at);
     },
-    [queue, moveTo],
+    [queue, moveTo, setQueue],
   );
 
   /**
@@ -2750,16 +3044,47 @@ export default function App() {
    * from, and a stale one is a back button that goes somewhere nobody asked for.
    */
   const openArtist = useCallback((artist: Artist) => {
+    pageMove.current = "forward";
     setDetail({ kind: "artist", artist });
     setLyricsOpen(false);
   }, []);
 
   const openAlbum = useCallback((album: Album) => {
+    pageMove.current = "forward";
     setDetail({ kind: "album", album });
     setLyricsOpen(false);
   }, []);
 
-  const closeDetail = useCallback(() => setDetail(null), []);
+  const closeDetail = useCallback(() => {
+    pageMove.current = "back";
+    setDetail(null);
+  }, []);
+
+  /**
+   * One phone page, for its entrance: a playlist, an artist, a tab. Not the
+   * search's results —they arrive under the field while it is being typed in,
+   * and a new key would take the field away from the keyboard.
+   */
+  const pageKey = MOBILE
+    ? [
+        mobileTab,
+        mobileTab === "navLibrary" && !libraryList ? activeItem : "",
+        detail
+          ? `${detail.kind}:${detail.kind === "artist" ? detail.artist.id : detail.album.id}`
+          : "",
+      ].join("|")
+    : "page";
+
+  /**
+   * A new phone page starts at its top, and the page back to Home starts where
+   * Home was left. Before the paint, so neither is seen jumping.
+   */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page changing is the event.
+  useLayoutEffect(() => {
+    if (!MOBILE) return;
+    mainRef.current?.scrollTo({ top: restoreScroll.current ?? 0 });
+    restoreScroll.current = null;
+  }, [pageKey]);
 
   /**
    * The heading, and the line under it.
@@ -2821,6 +3146,9 @@ export default function App() {
    * take preferences away.
    */
   const resetView = useCallback(() => {
+    intent.current += 1;
+    setSidebarPending(null);
+    setSidebarError(null);
     setSettingsOpen(false);
     setLyricsOpen(false);
     setDetail(null);
@@ -2833,6 +3161,30 @@ export default function App() {
 
   return (
     <div className="relative h-full overflow-hidden bg-ground">
+      {/* The same pill as "report sent", in the same place: anchored over the
+          bar, so it follows the bar when it comes and goes. It can be closed,
+          because the next successful save may never come. */}
+      {preferenceError && preferenceError !== dismissedPreferenceError && (
+        <div
+          role="alert"
+          className={`pointer-events-auto absolute left-1/2 z-30 -translate-x-1/2 transition-[bottom] duration-[var(--dur-panel)] ease-[var(--ease-glass)] ${
+            barPresent ? "bottom-[136px]" : "bottom-5"
+          }`}
+        >
+          <div className="glass-overlay flex items-center gap-2.5 rounded-pill py-2 pr-2 pl-4 text-[12.5px] font-medium text-warn-ink">
+            <span>{explain(preferenceError)}</span>
+            <button
+              type="button"
+              onClick={() => setDismissedPreferenceError(preferenceError)}
+              aria-label={t.close}
+              title={t.close}
+              className="grid size-6 place-items-center rounded-pill text-ink-muted transition-colors duration-200 hover:bg-white/10 hover:text-ink"
+            >
+              <X className="size-3.5" strokeWidth={2.25} />
+            </button>
+          </div>
+        </div>
+      )}
       {/*
         Bloom, in frost only: light on black, like the landing's chrome, so the
         glass has something to show through without bringing hue back.
@@ -2881,6 +3233,7 @@ export default function App() {
         <AnimatePresence>
           {libraryOpen && !MOBILE && (
             <LibrarySidebar
+              width={libraryPanelWidth}
               t={t}
               account={account.data ?? null}
               playlists={orderedPlaylists}
@@ -2897,6 +3250,12 @@ export default function App() {
               onPrefetch={onPrefetchPlaylist}
               onNewPlaylist={() => openNaming()}
               onSelect={onSelectFromRail}
+              onPlay={(id) => void onPlayFromSidebar(id)}
+              playingRequest={
+                sidebarPending && sidebarRequests.current(sidebarPending) ? sidebarPending.id : null
+              }
+              transport={sidebarPlayback}
+              playError={sidebarError}
             />
           )}
         </AnimatePresence>
@@ -2905,6 +3264,7 @@ export default function App() {
           {/* On the phone the queue lives in the full player, where the artwork was. */}
           {queueOpen && !MOBILE && (
             <QueuePanel
+              width={queuePanelWidth}
               t={t}
               playing={status?.trackId ? loadedTrack : null}
               upNext={upNext}
@@ -2922,6 +3282,26 @@ export default function App() {
           )}
         </AnimatePresence>
 
+        {!MOBILE && libraryOpen && !railOnly && (
+          <PanelResizeHandle
+            side="left"
+            width={libraryPanelWidth}
+            max={panelMax}
+            label={t.resizeLibrary}
+            bottom={barPresent ? 144 : 20}
+            onChange={setLibraryWidth}
+          />
+        )}
+        {!MOBILE && queueOpen && (
+          <PanelResizeHandle
+            side="right"
+            width={queuePanelWidth}
+            max={panelMax}
+            label={t.resizeQueue}
+            bottom={barPresent ? 144 : 20}
+            onChange={setQueueWidth}
+          />
+        )}
         {/*
             The jam, next to the queue and not instead of it.
 
@@ -2986,6 +3366,12 @@ export default function App() {
           style={{
             WebkitMaskImage: fade,
             maskImage: fade,
+            ...(!MOBILE
+              ? {
+                  left: libraryOpen ? (railOnly ? 112 : libraryPanelWidth + 40) : 36,
+                  right: queueOpen ? queuePanelWidth + 40 : 36,
+                }
+              : {}),
           }}
           // `pr-3` is the air between the shelf and the scrollbar. Chromium draws the
           // thumb inside the padding box, so padding on the right is exactly that
@@ -2993,15 +3379,24 @@ export default function App() {
           // thumb, which read as one object instead of two.
           // On the phone: one column, the 12px inset, from below the status bar to
           // above the mini player and the tab bar (72px each with their gap).
+          // The top is the status bar *plus* 12px, not the larger of the two:
+          // `max(12px, inset)` gave 27px on a Galaxy S22 — exactly the status
+          // bar — and the titles and the search field sat against the clock.
           className={
             MOBILE
-              ? `on-ground fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] ${barPresent ? "bottom-[calc(max(12px,env(safe-area-inset-bottom))+144px)]" : "bottom-[calc(max(12px,env(safe-area-inset-bottom))+72px)]"} overflow-x-hidden overflow-y-auto transition-[bottom] duration-[var(--dur-panel)] ease-[var(--ease-glass)]`
+              ? `on-ground fixed inset-x-3 top-[calc(env(safe-area-inset-top)+12px)] ${barPresent ? "bottom-[calc(max(12px,env(safe-area-inset-bottom))+144px)]" : "bottom-[calc(max(12px,env(safe-area-inset-bottom))+72px)]"} overflow-x-hidden overflow-y-auto transition-[bottom] duration-[var(--dur-panel)] ease-[var(--ease-glass)]`
               : `on-ground content-fade absolute top-[104px] ${barPresent ? "bottom-[144px]" : "bottom-5"} overflow-x-hidden overflow-y-auto pr-3 transition-[left,right,bottom] duration-[var(--dur-panel)] ease-[var(--ease-glass)] ${
                   libraryOpen ? (railOnly ? "left-[112px]" : "left-[280px]") : "left-9"
                 } ${queueOpen ? "right-[280px]" : "right-9"}`
           }
         >
           {/*
+            The phone's page, keyed by where it is, so arriving somewhere new
+            plays its entrance (`page-*` in index.css). On the desktop the key
+            never changes and the box is only a box.
+          */}
+          <div key={pageKey} className={MOBILE ? PAGE_ENTRANCE[pageMove.current] : undefined}>
+            {/*
             The heading belongs to the list, and there are four screens that bring
             their own: the words, the playlist, the artist, and Home, whose
             greeting is its title. It used to stay for
@@ -3009,145 +3404,140 @@ export default function App() {
             underneath in the panel, and between them a subtitle counting the songs
             of a playlist nobody could see.
           */}
-          {/*
+            {/*
             The phone's Settings: a gear on Home, top right, instead of a tab
             (DESIGN.md, "The phone").
           */}
-          {MOBILE && isHome && !showResults && (
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label={t.navSettings}
-              className="absolute top-1 right-1 z-10 grid size-11 place-items-center rounded-pill text-ink-muted active:scale-[0.94]"
-            >
-              <Settings className="size-[22px]" strokeWidth={2} />
-            </button>
-          )}
-
-          {/* The phone's search field, at the top of its own tab. */}
-          {MOBILE && mobileTab === "navSearch" && (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                onSubmitSearch();
-              }}
-              className="glass-control mb-4 flex h-12 items-center gap-2.5 rounded-pill px-4"
-            >
-              <Search className="size-[18px] shrink-0 text-ink-muted" strokeWidth={2} />
-              <input
-                type="search"
-                enterKeyHint="search"
-                value={draft}
-                onChange={(event) => onQueryChange(event.target.value)}
-                placeholder={t.searchPlaceholder}
-                aria-label={t.searchPlaceholder}
-                className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-ink-faint"
-              />
-            </form>
-          )}
-
-          {/* Back from a playlist to the phone's library list. */}
-          {MOBILE && mobileTab === "navLibrary" && !libraryList && !detail && (
-            <button
-              type="button"
-              onClick={() => setLibraryList(true)}
-              className="-ml-2 mb-2 flex items-center gap-1 rounded-pill py-1.5 pr-3 pl-1 text-[13.5px] font-medium text-ink-muted"
-            >
-              <ChevronLeft className="size-5" strokeWidth={2} />
-              {t.backToLibrary}
-            </button>
-          )}
-
-          {!lyricsInMain &&
-            !mobileLibraryList &&
-            !mobileSearchIdle &&
-            !playlistScreen &&
-            !likedScreen &&
-            !detail &&
-            !(isHome && !showResults) && (
-              <motion.header
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={SPRING}
-                className="mb-5"
+            {MOBILE && isHome && !showResults && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label={t.navSettings}
+                className="absolute top-1 right-1 z-10 grid size-11 place-items-center rounded-pill text-ink-muted active:scale-[0.94]"
               >
-                <h1 className="truncate text-[30px] leading-tight font-semibold tracking-tight">
-                  {headerTitle}
-                </h1>
-                <p className="tabular mt-1 truncate text-[13px] text-ink-muted">{headerSubtitle}</p>
-              </motion.header>
+                <Settings className="size-[22px]" strokeWidth={2} />
+              </button>
             )}
 
-          {mobileLibraryList ? (
-            <MobileLibrary
-              t={t}
-              playlists={orderedPlaylists}
-              likedCount={liked.data?.length ?? null}
-              error={Boolean(playlists.error ?? account.error) && !playlists.isLoading}
-              onSelect={(id) => {
-                onSelectFromRail(id);
-                // The DJ card plays instead of opening: the list stays.
-                const card = orderedPlaylists.find((playlist) => playlist.id === id);
-                if (!(card && isDjCard(card))) setLibraryList(false);
-              }}
-            />
-          ) : mobileSearchIdle ? null : lyricsInMain ? (
-            /*
+            {/* The phone's search field, at the top of its own tab. */}
+            {MOBILE && mobileTab === "navSearch" && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  onSubmitSearch();
+                }}
+                className="glass-control mb-4 flex h-12 items-center gap-2.5 rounded-pill px-4"
+              >
+                <Search className="size-[18px] shrink-0 text-ink-muted" strokeWidth={2} />
+                <input
+                  type="search"
+                  enterKeyHint="search"
+                  value={draft}
+                  onChange={(event) => onQueryChange(event.target.value)}
+                  placeholder={t.searchPlaceholder}
+                  aria-label={t.searchPlaceholder}
+                  className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-ink-faint"
+                />
+              </form>
+            )}
+
+            {/* Back from a playlist to the phone's library list. */}
+            {MOBILE && mobileTab === "navLibrary" && !libraryList && !detail && (
+              <button
+                type="button"
+                onClick={leavePlaylist}
+                className="-ml-2 mb-2 flex items-center gap-1 rounded-pill py-1.5 pr-3 pl-1 text-[13.5px] font-medium text-ink-muted"
+              >
+                <ChevronLeft className="size-5" strokeWidth={2} />
+                {cameFrom === "navHome" ? t.backToHome : t.backToLibrary}
+              </button>
+            )}
+
+            {!lyricsInMain &&
+              !mobileLibraryList &&
+              !mobileSearchIdle &&
+              !playlistScreen &&
+              !likedScreen &&
+              !detail &&
+              !(isHome && !showResults) && (
+                <motion.header
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={SPRING}
+                  className="mb-5"
+                >
+                  <h1 className="truncate text-[30px] leading-tight font-semibold tracking-tight">
+                    {headerTitle}
+                  </h1>
+                  <p className="tabular mt-1 truncate text-[13px] text-ink-muted">
+                    {headerSubtitle}
+                  </p>
+                </motion.header>
+              )}
+
+            {mobileLibraryList ? (
+              <MobileLibrary
+                t={t}
+                playlists={orderedPlaylists}
+                likedCount={liked.data?.length ?? null}
+                error={Boolean(playlists.error ?? account.error) && !playlists.isLoading}
+                onSelect={(id) => {
+                  onSelectFromRail(id);
+                  // The DJ card plays instead of opening: the list stays.
+                  const card = orderedPlaylists.find((playlist) => playlist.id === id);
+                  if (!(card && isDjCard(card))) {
+                    pageMove.current = "forward";
+                    setLibraryList(false);
+                  }
+                }}
+              />
+            ) : mobileSearchIdle ? null : lyricsInMain ? (
+              /*
               The words replace the list rather than opening over it. DESIGN.md
               allows four floating layers and the queue already has one, and the
               lyrics are only worth reading with the transport right there — which
               it always is, on the player bar.
             */
-            <LyricsPanel {...desktopLyrics} />
-          ) : showResults ? (
-            results ? (
-              <SearchScreen
+              <LyricsPanel {...desktopLyrics} />
+            ) : showResults ? (
+              results ? (
+                <SearchScreen
+                  t={t}
+                  tracks={results}
+                  nowPlayingId={nowPlayingId}
+                  loadingId={loadingId}
+                  failedId={failedId}
+                  onPlay={playRadio}
+                  onOpenArtist={openArtist}
+                  onAddToQueue={onAddToQueue}
+                  onNewPlaylist={openNaming}
+                  onAddToJam={onAddToJam}
+                />
+              ) : (
+                <p className="surface-card rounded-card border border-white/8 px-5 py-6 text-center text-[13px] text-ink-faint">
+                  {resultsLoading ? t.searching : (screenError ?? t.searchNoResults)}
+                </p>
+              )
+            ) : isHome ? (
+              <HomeScreen
                 t={t}
-                tracks={results}
-                nowPlayingId={nowPlayingId}
-                loadingId={loadingId}
-                failedId={failedId}
-                onPlay={playRadio}
+                playlists={orderedPlaylists}
+                loading={playlists.isLoading}
+                error={playlists.error ? explain(playlists.error) : null}
+                playlistCount={(playlist) => `${playlist.tracks?.total ?? 0} ${t.songs}`}
+                onPlayDj={onPlayDj}
+                djBusy={djBusy}
+                djUnavailable={djUnavailable}
+                stats={homeStats.data ?? null}
+                userName={account.data?.display_name ?? null}
+                onPlayTrack={(play) => playRadio(trackFromPlay(play))}
                 onOpenArtist={openArtist}
-                onAddToQueue={onAddToQueue}
-                onNewPlaylist={openNaming}
-                onAddToJam={onAddToJam}
+                onOpenLiked={() => openFromHome("liked")}
+                onOpenPlaylist={(playlist) => openFromHome(playlist.id)}
+                onPrefetch={(playlist) => onPrefetchPlaylist(playlist.id)}
               />
-            ) : (
-              <p className="surface-card rounded-card border border-white/8 px-5 py-6 text-center text-[13px] text-ink-faint">
-                {resultsLoading ? t.searching : (screenError ?? t.searchNoResults)}
-              </p>
-            )
-          ) : isHome ? (
-            <HomeScreen
-              t={t}
-              playlists={orderedPlaylists}
-              loading={playlists.isLoading}
-              error={playlists.error ? explain(playlists.error) : null}
-              playlistCount={(playlist) => `${playlist.tracks?.total ?? 0} ${t.songs}`}
-              onPlayDj={onPlayDj}
-              djBusy={djBusy}
-              djUnavailable={djUnavailable}
-              stats={homeStats.data ?? null}
-              userName={account.data?.display_name ?? null}
-              onPlayTrack={(play) => playRadio(trackFromPlay(play))}
-              onOpenArtist={openArtist}
-              onOpenLiked={() => {
-                setActiveItem("liked");
-                setActive("navLibrary");
-                setLyricsOpen(false);
-                setDetail(null);
-              }}
-              onOpenPlaylist={(playlist) => {
-                setActiveItem(playlist.id);
-                setActive("navLibrary");
-                setLyricsOpen(false);
-                setDetail(null);
-              }}
-              onPrefetch={(playlist) => onPrefetchPlaylist(playlist.id)}
-            />
-          ) : detail ? (
-            /*
+            ) : detail ? (
+              /*
               A page about one artist or one album, over everything that was on
               screen and with its own back button. It is a destination and not a
               filter: the rail, the queue and the transport all stay exactly where
@@ -3159,29 +3549,29 @@ export default function App() {
               Splitting them here would mean the next thing added to one of them
               has to be remembered for the other.
             */
-            detail.kind === "artist" ? (
-              <ArtistScreen
-                t={t}
-                artist={detail.artist}
-                nowPlayingId={nowPlayingId}
-                loadingId={loadingId}
-                failedId={failedId}
-                onPlay={playFrom}
-                onBack={closeDetail}
-              />
-            ) : (
-              <AlbumScreen
-                t={t}
-                album={detail.album}
-                nowPlayingId={nowPlayingId}
-                loadingId={loadingId}
-                failedId={failedId}
-                onPlay={playFrom}
-                onBack={closeDetail}
-              />
-            )
-          ) : isLiked ? (
-            /*
+              detail.kind === "artist" ? (
+                <ArtistScreen
+                  t={t}
+                  artist={detail.artist}
+                  nowPlayingId={nowPlayingId}
+                  loadingId={loadingId}
+                  failedId={failedId}
+                  onPlay={playFrom}
+                  onBack={closeDetail}
+                />
+              ) : (
+                <AlbumScreen
+                  t={t}
+                  album={detail.album}
+                  nowPlayingId={nowPlayingId}
+                  loadingId={loadingId}
+                  failedId={failedId}
+                  onPlay={playFrom}
+                  onBack={closeDetail}
+                />
+              )
+            ) : isLiked ? (
+              /*
               Liked Songs on the playlist's screen, with `playlist={null}`.
 
               It used to always play shuffled, whatever the shuffle button said.
@@ -3189,35 +3579,35 @@ export default function App() {
               `playlistContext` is `null` here on purpose: the saved songs are not
               a playlist, so the radio seeds from the last song that played.
             */
-            <PlaylistScreen
-              t={t}
-              lang={lang}
-              playlist={null}
-              account={account.data ?? null}
-              tracks={libraryTracks}
-              nowPlayingId={nowPlayingId}
-              loadingId={loadingId}
-              failedId={failedId}
-              onPlay={(list, track) => playFrom(list, track, playlistContext)}
-              onShuffle={(list, track) => playShuffled(list, track, playlistContext)}
-              onOpenArtist={openArtist}
-              onOpenAlbum={openAlbum}
-              onAddToQueue={onAddToQueue}
-              onNewPlaylist={openNaming}
-              onAddToJam={onAddToJam}
-              onAddListToQueue={onAddListToQueue}
-              prefs={trackPrefs}
-              onPrefsChange={changeTrackPrefs}
-              shuffle={shuffle}
-              onToggleShuffle={onToggleShuffle}
-              playing={playlistPlaying}
-              onPlayPause={onPlaylistPlayPause}
-              loading={liked.isLoading}
-              error={liked.error ? explain(liked.error) : null}
-              empty={!liked.isLoading ? t.likedEmpty : null}
-            />
-          ) : playlistScreen && selected ? (
-            /*
+              <PlaylistScreen
+                t={t}
+                lang={lang}
+                playlist={null}
+                account={account.data ?? null}
+                tracks={libraryTracks}
+                nowPlayingId={nowPlayingId}
+                loadingId={loadingId}
+                failedId={failedId}
+                onPlay={(list, track) => playFrom(list, track, playlistContext)}
+                onShuffle={(list, track) => playShuffled(list, track, playlistContext, true)}
+                onOpenArtist={openArtist}
+                onOpenAlbum={openAlbum}
+                onAddToQueue={onAddToQueue}
+                onNewPlaylist={openNaming}
+                onAddToJam={onAddToJam}
+                onAddListToQueue={onAddListToQueue}
+                prefs={trackPrefs}
+                onPrefsChange={changeTrackPrefs}
+                shuffle={shuffle}
+                onToggleShuffle={onToggleShuffle}
+                playing={playlistPlaying}
+                onPlayPause={onPlaylistPlayPause}
+                loading={liked.isLoading}
+                error={liked.error ? explain(liked.error) : null}
+                empty={!liked.isLoading ? t.likedEmpty : null}
+              />
+            ) : playlistScreen && selected ? (
+              /*
               The playlist as the client everybody knows draws one: artwork, name,
               who made it, how many songs and how long it runs, then the songs with
               the album and the day each one joined.
@@ -3228,74 +3618,75 @@ export default function App() {
               the user is looking at and the queue behind the song are the same
               array, by construction, and not by two props happening to agree.
             */
-            <PlaylistScreen
-              t={t}
-              lang={lang}
-              playlist={selected}
-              account={account.data ?? null}
-              tracks={libraryTracks}
-              nowPlayingId={nowPlayingId}
-              loadingId={loadingId}
-              failedId={failedId}
-              onPlay={(list, track) => playFrom(list, track, playlistContext)}
-              onShuffle={(list, track) => playShuffled(list, track, playlistContext)}
-              onOpenArtist={openArtist}
-              onOpenAlbum={openAlbum}
-              onAddToQueue={onAddToQueue}
-              onNewPlaylist={openNaming}
-              onAddToJam={onAddToJam}
-              // Los tres puntos de la playlist: la lista entera va a la cola, y
-              // los detalles son un diálogo aparte.
-              onAddListToQueue={onAddListToQueue}
-              prefs={trackPrefs}
-              onPrefsChange={changeTrackPrefs}
-              // The two controls the playlist shares with the transport, handed the
-              // transport's own state and handlers. Two shuffle buttons showing two
-              // different answers is the thing this cannot be.
-              shuffle={shuffle}
-              onToggleShuffle={onToggleShuffle}
-              playing={playlistPlaying}
-              onPlayPause={onPlaylistPlayPause}
-              loading={playlistTracks.isLoading}
-              error={playlistError}
-              empty={!playlistTracks.isLoading ? t.playlistEmpty : null}
-            />
-          ) : (
-            // A playlist the user does not own 404s, and a playlist with no tracks
-            // is a real empty state rather than a loading one — both need to say
-            // something different from "cargando". This is also what a playlist
-            // shows for the moment between being opened by id and being found in
-            // the library, which is exactly the loading state and nothing more.
-            <TrackList
-              tracks={libraryTracks}
-              t={t}
-              nowPlayingId={nowPlayingId}
-              loadingId={loadingId}
-              failedId={failedId}
-              // This list defines the queue, and it has to say so *here* as well
-              // and not only when the playlist was opened: opening one leaves the
-              // queue alone, so playing a song inside the playlist on screen is
-              // what replaces it. Before, it left the previous queue standing — open a shuffled
-              // run from Home, click a song in "LoL", and the songs after it came
-              // from the old list. The drift the queue design exists to prevent.
-              onPlay={(track) => playFrom(libraryTracks, track, playlistContext)}
-              loading={playlistTracks.isLoading}
-              error={playlistError}
-              empty={!playlistTracks.isLoading ? t.playlistEmpty : null}
-            />
-          )}
+              <PlaylistScreen
+                t={t}
+                lang={lang}
+                playlist={selected}
+                account={account.data ?? null}
+                tracks={libraryTracks}
+                nowPlayingId={nowPlayingId}
+                loadingId={loadingId}
+                failedId={failedId}
+                onPlay={(list, track) => playFrom(list, track, playlistContext)}
+                onShuffle={(list, track) => playShuffled(list, track, playlistContext, true)}
+                onOpenArtist={openArtist}
+                onOpenAlbum={openAlbum}
+                onAddToQueue={onAddToQueue}
+                onNewPlaylist={openNaming}
+                onAddToJam={onAddToJam}
+                // Los tres puntos de la playlist: la lista entera va a la cola, y
+                // los detalles son un diálogo aparte.
+                onAddListToQueue={onAddListToQueue}
+                prefs={trackPrefs}
+                onPrefsChange={changeTrackPrefs}
+                // The two controls the playlist shares with the transport, handed the
+                // transport's own state and handlers. Two shuffle buttons showing two
+                // different answers is the thing this cannot be.
+                shuffle={shuffle}
+                onToggleShuffle={onToggleShuffle}
+                playing={playlistPlaying}
+                onPlayPause={onPlaylistPlayPause}
+                loading={playlistTracks.isLoading}
+                error={playlistError}
+                empty={!playlistTracks.isLoading ? t.playlistEmpty : null}
+              />
+            ) : (
+              // A playlist the user does not own 404s, and a playlist with no tracks
+              // is a real empty state rather than a loading one — both need to say
+              // something different from "cargando". This is also what a playlist
+              // shows for the moment between being opened by id and being found in
+              // the library, which is exactly the loading state and nothing more.
+              <TrackList
+                tracks={libraryTracks}
+                t={t}
+                nowPlayingId={nowPlayingId}
+                loadingId={loadingId}
+                failedId={failedId}
+                // This list defines the queue, and it has to say so *here* as well
+                // and not only when the playlist was opened: opening one leaves the
+                // queue alone, so playing a song inside the playlist on screen is
+                // what replaces it. Before, it left the previous queue standing — open a shuffled
+                // run from Home, click a song in "LoL", and the songs after it came
+                // from the old list. The drift the queue design exists to prevent.
+                onPlay={(track) => playFrom(libraryTracks, track, playlistContext)}
+                loading={playlistTracks.isLoading}
+                error={playlistError}
+                empty={!playlistTracks.isLoading ? t.playlistEmpty : null}
+              />
+            )}
 
-          {account.data && account.data.product !== "premium" && (
-            <p className="mt-5 text-[12px] text-warn-ink">{t.premiumRequired}</p>
-          )}
+            {account.data && account.data.product !== "premium" && (
+              <p className="mt-5 text-[12px] text-warn-ink">{t.premiumRequired}</p>
+            )}
+          </div>
         </main>
 
         {!MOBILE && (
           <EdgeFade
             below={moreBelow}
             barPresent={barPresent}
-            left={libraryOpen ? (railOnly ? 112 : 280) : 36}
-            right={queueOpen ? 280 : 36}
+            left={libraryOpen ? (railOnly ? 112 : libraryPanelWidth + 40) : 36}
+            right={queueOpen ? queuePanelWidth + 40 : 36}
             url={groundUrl}
             background={background}
             effect={effect}

@@ -3,6 +3,14 @@ use std::process::Command;
 fn main() {
     tauri_build::build();
 
+    // Los íconos van dentro del binario (`generate_context!` los lee al
+    // compilar), y cargo no los mira: un script que declara un solo
+    // `rerun-if-changed` apaga la regla de "cualquier archivo del paquete".
+    // Sin esto, `bun run logo` cambiaba los archivos y la app recompilada
+    // seguía mostrando el ícono anterior.
+    println!("cargo:rerun-if-changed=icons");
+    println!("cargo:rerun-if-changed=icons-dev");
+
     // El commit de esta build, para que la app sepa si es la misma que la
     // release pública. Ver `BUILD_COMMIT` en `src/lib.rs`.
     embed_commit();

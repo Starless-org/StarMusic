@@ -147,7 +147,7 @@ export function TrackList({
                 tabIndex={0}
                 onClick={() => onPlay?.(track)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
+                  if (e.key === "Enter") {
                     e.preventDefault();
                     onPlay?.(track);
                   }

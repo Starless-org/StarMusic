@@ -1,5 +1,4 @@
 import {
-  ChevronDown,
   ListOrdered,
   Loader2,
   Mic2,
@@ -276,6 +275,23 @@ export function PlayerBar({
     }, SEEK_SETTLE_MS);
   }, []);
 
+  /**
+   * Un salto que ya es uno solo: la barra de la pantalla de bloqueo del
+   * teléfono, que avisa al soltar y no mientras se arrastra.
+   *
+   * **No pasa por el temporizador de `requestSeek`.** Con la pantalla apagada
+   * la página está oculta, y Chromium frena los temporizadores de una página
+   * oculta hasta correrlos una vez por minuto: el salto se quedaba esperando
+   * y la canción seguía donde estaba. Sin temporizador, sale en el momento.
+   */
+  const seekNow = useCallback((next: number) => {
+    if (seekTimer.current !== null) window.clearTimeout(seekTimer.current);
+    seekTimer.current = null;
+    setSeekTo(next);
+    seekSentAt.current = performance.now();
+    void seekPlayback(next).catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (seekTo === null) return;
     // El backend llegó a la posición pedida: el control vuelve a seguir al
@@ -333,13 +349,26 @@ export function PlayerBar({
         } as React.CSSProperties)
       : undefined,
   };
+  /*
+      **Listen only when the waves can be drawn.** Each pulse reaches the
+      webview as a script it compiles and runs, about thirty a second for as
+      long as music plays, and the backend sends it only to a webview that has
+      a listener. The phone has no volume slider and "Desactivado" draws no
+      waves, yet both listened: measured on a Galaxy S22, 31 scripts a second
+      with the screen still, all of them for nothing.
+  */
+  const drawsWaves = !mobile && beat !== "off";
   useEffect(() => {
+    if (!drawsWaves) {
+      pulse.set(0);
+      return;
+    }
     const gain = beat === "soft" ? 0.5 : 1;
     const unlisten = onBeat((value) => pulse.set(value * gain));
     return () => {
       void unlisten?.then((stop) => stop());
     };
-  }, [pulse, beat]);
+  }, [pulse, beat, drawsWaves]);
 
   const busy = loading;
   /**
@@ -383,13 +412,14 @@ export function PlayerBar({
 
   usePlayerKeys({
     toggle: idle || busy ? null : playPause,
-    playing: playing || !!dj,
+    talking: !!dj,
     next: idle ? null : onNext,
     previous: idle ? null : onPrevious,
     seekBy:
       noSong || duration <= 0
         ? null
         : (delta) => requestSeek(Math.max(0, Math.min(duration, shownPosition + delta))),
+    seekTo: noSong || duration <= 0 ? null : (at) => seekNow(Math.max(0, Math.min(duration, at))),
     volumeBy: (delta) => {
       const next = Math.round(
         Math.max(0, Math.min(MAX_VOLUME, askedVolume.current + delta * MAX_VOLUME)),
@@ -642,21 +672,24 @@ export function PlayerBar({
             >
               <motion.div
                 style={{ y: sheetY }}
-                className="glass-sheet flex h-full flex-col px-5 pt-[max(16px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))]"
+                className="glass-sheet flex h-full flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)] pb-[max(20px,env(safe-area-inset-bottom))]"
               >
                 <div ref={fullSwipe} className="flex min-h-0 flex-1 flex-col">
-                  <div className="flex shrink-0 items-center">
-                    <button
-                      type="button"
-                      onClick={() => setExpanded(false)}
-                      aria-label={t.close}
-                      className="grid size-10 shrink-0 place-items-center rounded-pill text-ink-muted"
-                    >
-                      <ChevronDown className="size-6" strokeWidth={2} />
-                    </button>
-                    <span className="mx-auto h-1 w-10 rounded-pill bg-white/20" aria-hidden />
-                    <span className="size-10 shrink-0" aria-hidden />
-                  </div>
+                  {/*
+                    One way to close it, not two. The arrow and the bar said the
+                    same thing side by side; the bar stays because it is the one
+                    that says "drag me down". It is also a button —a tap closes
+                    it— so a person who does not swipe still has a way out, and
+                    the hit area is the whole strip, not the 4px of the pill.
+                  */}
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(false)}
+                    aria-label={t.close}
+                    className="mx-auto grid h-10 w-24 shrink-0 place-items-center"
+                  >
+                    <span className="h-1 w-10 rounded-pill bg-white/20" aria-hidden />
+                  </button>
 
                   <div className="mt-2 min-h-0 flex-1">
                     {view === "lyrics" ? (
@@ -1076,7 +1109,7 @@ export function PlayerBar({
             aria-label={muted ? t.unmute : t.mute}
             title={muted ? t.unmute : t.mute}
             className={`shrink-0 transition-colors duration-200 ${
-              muted ? "text-live-ink" : "text-ink-muted hover:text-ink"
+              muted ? "text-accent-ink" : "text-ink-muted hover:text-ink"
             }`}
           >
             {muted ? (

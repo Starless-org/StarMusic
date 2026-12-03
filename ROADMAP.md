@@ -24,8 +24,8 @@ una promesa sobre el tamaño del cambio, y esa promesa tiene que ser cierta.
 
 Tres reglas que acompañan al número:
 
-1. **Las notas se escriben antes que el tag**, en `CHANGELOG.md` y en
-   `src/lib/changelog.ts`, siempre en los dos idiomas. Son lo primero que va a
+1. **Las notas se escriben antes que el tag**, en `CHANGELOG.md` y, al sacar la
+   versión, en `src/lib/changelog.ts`, siempre en los dos idiomas. Son lo primero que va a
    leer la persona a la que algo le salió mal, y por eso es el peor lugar para
    dejarle un idioma que no eligió.
 2. **Una entrada de changelog que describe algo que no llegó al binario es peor
@@ -121,7 +121,26 @@ en el binario ni en las notas de la app.
 
 ---
 
-## 0.7.0 — Accesibilidad, que es la deuda que más pesa
+## 0.7.0 — Lo que salió
+
+Historia. Suena la cuenta a la que Spotify le niega el audio (Soloist), las
+playlists se fijan y se archivan, y se agrega la canción que suena desde el
+reproductor. La accesibilidad, que estaba planeada acá, no entró y pasó a la
+0.9.0.
+
+---
+
+## 0.8.0 — Que la escucha sea tuya
+
+- **Ecualizador** de diez bandas, con perfiles propios.
+- **Integraciones con permiso:** el estado de Discord y que lo escuchado cuente
+  en la cuenta.
+- **La app como la dejaste:** ventana, paneles y preferencias se recuerdan, y la
+  biblioteca y la cola cambian de ancho.
+
+---
+
+## 0.9.0 — Accesibilidad, que es la deuda que más pesa
 
 `PRODUCT.md` lo dice sin llamarlo por su nombre: **no está acordado ningún nivel de
 conformidad**, y hay preguntas abiertas sobre contraste, teclado y etiquetado para
@@ -136,9 +155,9 @@ menos controversial: no hay ni una decisión que tomar, sólo que hacer.
 
 ---
 
-## 0.8.0 — Salir del círculo de Windows
+## 0.10.0 — Salir del círculo de Windows
 
-Estaba en la 0.5.0 y se movió acá: una app inestable en tres plataformas es tres
+Estaba en la 0.5.0 y se movió hasta acá: una app inestable en tres plataformas es tres
 veces el trabajo de una inestable en una.
 
 - **Firma de código en los instaladores.** Es la deuda más visible del producto:
@@ -177,57 +196,6 @@ Cosas que se quieren pero que **no se pueden prometer hasta medir si la puerta
 existe**. Es el mismo camino que tuvo la voz del DJ: primero una sonda que prueba
 que el servicio responde, y recién después una versión con número.
 
-### Que la escucha en Star Music cuente en Spotify
-
-**El problema.** Spotify cuenta los minutos escuchados por semana, las
-reproducciones de cada canción, «Reproducido recientemente» y el resumen del año
-(Wrapped). Lo que se escucha en Star Music no aparece en ninguno de los cuatro: para
-la cuenta es como si no se hubiera escuchado nada.
-
-**Por qué pasa.** Spotify no cuenta lo que suena: cuenta lo que los clientes le
-**reportan**. Los clientes oficiales mandan, por cada canción, eventos de
-reproducción —cuándo empezó, cuántos milisegundos sonó de verdad, si se adelantó o
-se saltó, y por qué terminó— a un servicio de eventos interno. librespot reproduce
-el audio pero no manda esos eventos, así que la escucha nunca llega a la cuenta.
-
-**Lo que hay que investigar, en este orden:**
-
-1. **La puerta.** Qué endpoint recibe los eventos y con qué identidad: si acepta
-   el token de la sesión de librespot (como `client-tts` para la voz del DJ) o
-   pide algo más. Se busca en el binario del cliente oficial, igual que se
-   encontró `client-tts/v1/fulfill`.
-2. **El formato.** Qué mensajes hacen falta para que una reproducción cuente:
-   probablemente un protobuf por canción con el id, el contexto (playlist, radio,
-   DJ), el tiempo realmente reproducido y el motivo de inicio y de fin. Hay que
-   saber cuáles son obligatorios y cuáles opcionales.
-3. **La prueba.** Una sonda en debug (`STAR_MUSIC_SP_PLAYS=1`, como las otras) que
-   reporta una canción escuchada entera y comprueba que aparece en «Reproducido
-   recientemente» de la cuenta. Si no aparece, la investigación no terminó.
-
-**Cómo se reporta, si la puerta existe:**
-
-- **Sólo lo que de verdad sonó.** El tiempo sale de la posición real del player
-  (`playback.rs`), no del reloj: una pausa no suma, un salto no suma, una canción
-  con el volumen en cero o con el dispositivo trabado (el watchdog lo detecta) no
-  suma. Esto no es para inflar números: es para que la escucha real cuente igual
-  que en la app oficial.
-- **Sale desde Rust, nunca desde el webview.** Es la misma regla que el audio y
-  las credenciales: el backend es la frontera de confianza.
-- **Con permiso.** No es telemetría de Star Music —los datos van a la cuenta de la
-  persona, en el servicio que ella ya usa—, pero sí es algo que sale de la máquina
-  por cada canción, y la regla de cero telemetría existe para que nada salga sin
-  que la persona lo sepa. Por eso la primera vez la app **pregunta** si quiere que
-  su escucha cuente en Spotify, con un sí y un no del mismo tamaño, y la respuesta
-  queda como un ajuste que se puede cambiar en Ajustes. Hasta que la persona
-  responde, no se reporta nada.
-- **Si falla, no rompe nada.** Un reporte que no sale se descarta y queda una
-  línea en el log; nunca corta la música ni muestra un error en pantalla.
-
-**El riesgo.** Es una puerta interna de Spotify, sin documentación, y puede
-cambiar sin aviso, como todo lo que usa librespot. Y si el servicio pide una
-identidad que la sesión no tiene, la respuesta es que no se puede, y este punto
-se cierra en vez de buscar otra identidad (ver la regla 7 de `AGENTS.md`).
-
 ### Star Music en Android
 
 **El problema.** Star Music sólo existe en la computadora. Tauri 2 compila el
@@ -252,7 +220,7 @@ línea de cada punto, está en [`docs/android.md`](docs/android.md)—:
 5. **El segundo plano.** Que la música siga con la pantalla bloqueada, lo que en
    Android pide un servicio en primer plano escrito en Kotlin.
 
-**El riesgo.** Va antes que la 0.8.0, que es la que saca a la app de Windows, y
+**El riesgo.** Va antes que la 0.10.0, que es la que saca a la app de Windows, y
 una app inestable en dos plataformas es el doble de trabajo. Por eso entra como
 investigación y no como versión: si el login no sobrevive en Android, este punto
 se cierra. La distribución sería por las releases de GitHub, no por una tienda.
@@ -271,7 +239,7 @@ respuesta. No están en ninguna versión porque no se han decidido.
   es la que va a decir si hace falta.
 - **Dominio y logo final.** Sin decidir.
 - **Presupuesto y momento de la firma de código.** Decide cuándo puede salir la
-  0.8.0.
+  0.10.0.
 
 ---
 
@@ -279,8 +247,9 @@ respuesta. No están en ninguna versión porque no se han decidido.
 
 Escrito para que no haya que volver a discutirlo.
 
-- **Analytics de uso.** Cero telemetría es una restricción de producto, no una
-  opción. El reporte de crash es la excepción acotada: sólo ocurre tras un crash,
+- **Analytics de uso.** Ningún dato de uso va a Star Music ni a su autor: es una
+  restricción de producto, no una opción. Las integraciones con permiso mandan
+  datos al servicio que eligió la persona, nunca a nosotros. El reporte de crash es la excepción acotada: sólo ocurre tras un crash,
   sólo con un botón, y sólo con el log ya limpiado.
 - **Quitar el feed algorítmico.** El feed se queda. `PRODUCT.md` lo dice
   explícitamente y es una de las tres afirmaciones que un cliente vecino no

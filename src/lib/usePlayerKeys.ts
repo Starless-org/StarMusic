@@ -1,5 +1,14 @@
 import { useEffect, useRef } from "react";
-import { coverImage, mediaSession, onMediaKey, type Track, trackArtists } from "./spotify";
+import { mediaTimelineMoved } from "./mediaTimeline";
+import {
+  coverImage,
+  lastPlaybackStatus,
+  mediaSession,
+  type NowPlaying,
+  onMediaKey,
+  type Track,
+  trackArtists,
+} from "./spotify";
 
 /**
  * What the keys can ask the player for.
@@ -11,12 +20,17 @@ import { coverImage, mediaSession, onMediaKey, type Track, trackArtists } from "
  */
 export type PlayerActions = {
   toggle: (() => void) | null;
-  /** For a media key that says which way: "play" while playing does nothing. */
-  playing: boolean;
+  /**
+   * The DJ is talking, which counts as playing for a media key that says which
+   * way. Whether the music plays is not asked here: see `lastPlaybackStatus`.
+   */
+  talking: boolean;
   next: (() => void) | null;
   previous: (() => void) | null;
   /** Relative, in milliseconds. */
   seekBy: ((deltaMs: number) => void) | null;
+  /** Absolute, in milliseconds: the phone's lock-screen bar. */
+  seekTo: ((positionMs: number) => void) | null;
   /** Relative, as a fraction of full scale. */
   volumeBy: (delta: number) => void;
   toggleMute: () => void;
@@ -118,23 +132,86 @@ export function usePlayerKeys(actions: PlayerActions) {
       if (e.key === "m" || e.key === "M") return run(a.toggleMute);
     };
 
+    // A native button presses on Space's *keyup*, not its keydown. Taking the
+    // keydown is not enough to keep the last clicked button from firing again
+    // under the toggle, so the keyup is ours too, wherever the keydown was.
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== " " || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (typing(e.target)) return;
+      e.preventDefault();
+    };
+
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+    };
   }, []);
 
   useEffect(() => {
-    const unlisten = onMediaKey((key) => {
+    const unlisten = onMediaKey((key, positionMs) => {
       const a = latest.current;
-      if (key === "next") a.next?.();
+      if (key === "seek") {
+        if (positionMs !== undefined) a.seekTo?.(positionMs);
+      } else if (key === "next") a.next?.();
       else if (key === "previous") a.previous?.();
       // Windows sends "play" or "pause" from the card, and a headset may send
       // either: the one that matches what is already happening is a no-op.
-      else if ((key === "play") !== a.playing) a.toggle?.();
+      // Asked of the player's last word, not of the last render: on the phone
+      // the render can be from before the pause (`lastPlaybackStatus`).
+      else if ((key === "play") !== (a.talking || (lastPlaybackStatus()?.playing ?? false))) {
+        a.toggle?.();
+      }
     });
     return () => {
       void unlisten?.then((stop) => stop());
     };
   }, []);
+}
+
+/** What the media card says, from what the bar shows. */
+function describe(
+  track: Track | null,
+  dj: { speaker: string | null } | null | undefined,
+  playing: boolean,
+  djLabel: string,
+) {
+  return {
+    title: dj ? (dj.speaker ?? djLabel) : (track?.name ?? null),
+    artist: dj ? "" : track ? trackArtists(track) : "",
+    album: dj ? "" : (track?.album?.name ?? ""),
+    artwork: dj ? null : (coverImage(track?.album?.images)?.url ?? null),
+    on: dj ? true : playing,
+    seekable: !dj,
+  };
+}
+
+/**
+ * The same card for a song, built outside a render: the phone's lock screen
+ * while the page is frozen in the background (see `onStatusRef` in `App.tsx`).
+ * It has to say exactly what `useMediaSession` would, or the card would change
+ * its mind the moment the page wakes up.
+ */
+export function nowPlayingOf(
+  track: Track,
+  playing: boolean,
+  loading: boolean,
+  positionMs: number,
+  durationMs: number,
+): NowPlaying {
+  const { title, artist, album, artwork, on, seekable } = describe(track, null, playing, "");
+  return {
+    title: title ?? "",
+    artist,
+    album,
+    artwork,
+    playing: on,
+    loading,
+    seekable,
+    positionMs,
+    durationMs,
+  };
 }
 
 /**
@@ -144,10 +221,10 @@ export function usePlayerKeys(actions: PlayerActions) {
  * The DJ counts as something playing, like it does for the bar: the voice is
  * on, and the keys are how a person skips it.
  *
- * `loading` and the position only matter to the phone. A song that is loading
+ * `loading` keeps the phone awake. A song that is loading
  * is a song that will play, so the phone keeps the processor awake through it;
- * the position goes with each change of state and not with each tick, because
- * the lock screen moves its own bar from the last one it was given.
+ * the position goes with state changes and seeks. The lock screen and Discord
+ * advance their own clocks between updates.
  */
 export function useMediaSession(
   track: Track | null,
@@ -158,19 +235,37 @@ export function useMediaSession(
   positionMs = 0,
   durationMs = 0,
 ) {
-  const title = dj ? (dj.speaker ?? djLabel) : (track?.name ?? null);
-  const artist = dj ? "" : track ? trackArtists(track) : "";
-  const album = dj ? "" : (track?.album?.name ?? "");
-  const artwork = dj ? null : (coverImage(track?.album?.images)?.url ?? null);
-  const on = dj ? true : playing;
-  const at = useRef({ positionMs, durationMs });
-  at.current = { positionMs, durationMs };
+  const { title, artist, album, artwork, on, seekable } = describe(track, dj, playing, djLabel);
+  const last = useRef<{
+    key: string;
+    positionMs: number;
+    playing: boolean;
+    at: number;
+  } | null>(null);
+  const trackId = track?.id;
 
   useEffect(() => {
+    const at = performance.now();
+    const key = JSON.stringify([
+      trackId,
+      title,
+      artist,
+      album,
+      artwork,
+      on,
+      loading,
+      seekable,
+      durationMs,
+    ]);
+    if (last.current?.key === key && !mediaTimelineMoved(last.current, positionMs, at)) return;
+    const snapshot = { key, positionMs, playing: on, at };
+    last.current = snapshot;
     void mediaSession(
       title === null
         ? null
-        : { title, artist, album, artwork, playing: on, loading, ...at.current },
-    ).catch(() => {});
-  }, [title, artist, album, artwork, on, loading]);
+        : { title, artist, album, artwork, playing: on, loading, seekable, positionMs, durationMs },
+    ).catch(() => {
+      if (last.current === snapshot) last.current = null;
+    });
+  }, [trackId, title, artist, album, artwork, on, loading, seekable, positionMs, durationMs]);
 }

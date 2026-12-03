@@ -40,6 +40,67 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.8.0",
+    date: "2026-12-03",
+    released: true,
+    sections: {
+      es: [
+        {
+          title: "Nuevo",
+          items: [
+            "La música tiene ecualizador. En Ajustes → Audio, diez bandas de graves a agudos, presets como Bass Boost o Voces, y perfiles propios con el nombre que quieras. Se oye mientras mueves la banda y se guarda en este equipo, así que sigue ahí después de cerrar sesión. Al subir bandas, la app baja el volumen general para que el sonido no se sature. La voz del DJ no pasa por el ecualizador.",
+            "Puedes mostrar en Discord lo que suena, si lo permites. En Ajustes → Cuenta → Conexiones, un interruptor abre un permiso que dice qué sale —título, artista, álbum, portada y por dónde va la canción—, a quién —la app de Discord de tu computadora y quien vea tu estado— y cuándo. El estado nombra la canción y el artista, lleva la portada con el ícono de Star Music y un botón a su página, que Discord no te muestra a ti. Viene apagado, nada va a Star Music, y apagarlo borra el estado en el acto. Con la canción en pausa no se muestra nada. Por ahora, sólo en Windows.",
+            "Lo que escuchas puede contar en tu cuenta, si lo permites. En Ajustes → Cuenta → Conexiones, un interruptor abre un permiso que dice qué sale —cada canción que escuchas más de 30 segundos, desde qué playlist, cuándo empezó y cuánto sonó, con el identificador de este dispositivo—, a quién —tu cuenta de Spotify— y cuándo. Viene apagado y nada va a Star Music. Spotify no publica cómo se reporta una escucha: si deja de aceptarlo, las canciones dejan de contar sin que la app se rompa.",
+            "Puedes reproducir una playlist desde la biblioteca. Con la biblioteca desplegada, cada playlist tiene su botón, y en la que está sonando pausa y reanuda donde ibas, sin tener que abrirla.",
+            "Puedes ajustar el ancho de la biblioteca y la cola. Arrastra su borde interior, o usa las flechas con el borde enfocado. El ancho se recuerda al volver a abrir la app.",
+            "La app recuerda cómo la dejaste. El idioma, el modo aleatorio, la repetición, la biblioteca y la cola —abiertas o cerradas, y su ancho— siguen igual después de reiniciar, y también después de cerrar sesión. La ventana vuelve con su tamaño, en su monitor y maximizada si lo estaba; si esa pantalla ya no está, aparece en una que sí.",
+          ],
+        },
+        {
+          title: "Corregido",
+          items: [
+            "Elegir una canción conserva el ciclo aleatorio de la playlist. La canción elegida suena y las pendientes mantienen su orden; lo ya escuchado no vuelve a mezclarse salvo que lo elijas.",
+            'Los accesos de Inicio se esmerilan como el resto de las tarjetas. Con la opacidad de las superficies subida, la imagen de fondo se veía nítida a través de ellos mientras "Tu semana" y las listas sí la difuminaban.',
+            "Los controles de arriba de una playlist se ven sobre cualquier imagen. Aleatorio, los tres puntos, la búsqueda y el orden llevan ahora el mismo vidrio esmerilado que la lista de canciones; antes quedaban sueltos sobre el fondo, o en el caso de aleatorio, como un hueco oscuro.",
+            "Los controles deslizantes siguen al cursor exacto. Al hacer clic o arrastrar, el pulgar del volumen y de los controles de Ajustes quedaba unos píxeles corrido.",
+            "Espacio pausa y reanuda aunque acabes de hacer clic en una canción. La fila de la canción se quedaba con la tecla y la volvía a poner desde el principio. Enter sigue reproduciendo la canción enfocada.",
+            "Escape ya no cierra la biblioteca ni la cola. Sólo cierra Ajustes; los paneles que dejaste abiertos se quedan como están.",
+            "El ícono de silenciado usa tu color de acento.",
+            "Dos ajustes guardados a la vez ya no se pisan. Cambiar el volumen y otra preferencia al mismo tiempo podía perder uno de los dos.",
+            "Desde una beta, la release final se ofrece como actualización y no como volver atrás. La comparación de versiones leía 0.7.0-beta.5 como más nueva que 0.7.0, así que Ajustes decía «Volver a la 0.7.0» a quien estaba avanzando hacia ella. Ahora una beta es anterior a su release, y el botón dice «Actualizar».",
+          ],
+        },
+      ],
+      en: [
+        {
+          title: "New",
+          items: [
+            "Music has an equalizer. In Settings → Audio, ten bands from bass to treble, presets like Bass Boost or Vocals, and profiles of your own under any name. You hear it while you move a band, and it is saved on this device, so it stays after you sign out. When you boost bands, the app lowers the overall level so the sound does not clip. The DJ's voice does not go through the equalizer.",
+            "You can show what's playing on Discord, if you allow it. In Settings → Account → Connections, a switch opens a permission that says what leaves —title, artist, album, cover and how far in the song is—, who gets it —the Discord app on your computer and anyone who sees your status— and when. The status names the song and the artist, carries the cover with the Star Music icon and a button to its page, which Discord does not show to you. It starts off, nothing goes to Star Music, and turning it off clears the status at once. Nothing shows while the song is paused. Windows only, for now.",
+            "What you listen to can count on your account, if you allow it. In Settings → Account → Connections, a switch opens a permission that says what leaves —each song you listen to for more than 30 seconds, which playlist it came from, when it started and how long it played, with this device's identifier—, who gets it —your Spotify account— and when. It starts off and nothing goes to Star Music. Spotify doesn't publish how a listen is reported: if it stops accepting it, songs stop counting without the app breaking.",
+            "You can play a playlist from the library. With the library expanded, each playlist has its own button, and on the one that is playing it pauses and resumes where you were, without opening it.",
+            "You can resize the library and the queue. Drag their inner edge, or use the arrow keys with the edge focused. The width is remembered when you open the app again.",
+            "The app remembers how you left it. Language, shuffle, repeat, the library and the queue —open or closed, and their width— stay the same after a restart, and after signing out too. The window comes back at its size, on its monitor and maximized if it was; if that screen is gone, it shows up on one that is there.",
+          ],
+        },
+        {
+          title: "Fixed",
+          items: [
+            "Choosing a song preserves the playlist's shuffle cycle. The selected song plays and pending tracks keep their order; songs already heard are not shuffled back in unless explicitly selected.",
+            "Home's shortcuts frost like the rest of the cards. With the surfaces' opacity turned up, the background picture showed sharp through them while \"Your week\" and the song lists blurred it.",
+            "The controls above a playlist show over any picture. Shuffle, the three dots, search and the order now wear the same frosted glass as the song list; they used to sit bare on the background, or in shuffle's case, as a dark hole.",
+            "Sliders follow the pointer exactly. Clicking or dragging left the thumb of the volume and of the sliders in Settings a few pixels off.",
+            "Space pauses and resumes even right after clicking a song. The song's row kept the key and started the song over. Enter still plays the focused song.",
+            "Escape no longer closes the library or the queue. It only closes Settings; the panels you left open stay as they are.",
+            "The mute icon uses your accent colour.",
+            "Two settings saved at once no longer overwrite each other. Changing the volume and another preference at the same time could lose one of them.",
+            'From a beta, the final release is offered as an update, not as going back. The version comparison read 0.7.0-beta.5 as newer than 0.7.0, so Settings said "Go back to 0.7.0" to someone moving toward it. A beta now comes before its release, and the button says "Update".',
+          ],
+        },
+      ],
+    },
+  },
+  {
     version: "0.7.0",
     date: "2026-11-10",
     released: true,

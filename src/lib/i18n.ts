@@ -10,6 +10,29 @@ export type Lang = "es" | "en";
 
 export const strings = {
   es: {
+    equalizer: "Ecualizador de música",
+    eqEnable: "Activar",
+    eqHint: "Diez bandas, de graves a agudos. Tus ajustes y perfiles se guardan en este equipo.",
+    eqSoloist:
+      "Soloist tiene su propia salida de audio. Este EQ se aplica al reproductor integrado.",
+    eqPreset: "Preset de ecualización",
+    eqCustom: "Personalizado",
+    eqGeneral: "Presets generales",
+    eqSaved: "Mis perfiles",
+    eqFlat: "Plano",
+    eqBass: "Bass Boost",
+    eqTreble: "Agudos",
+    eqVocal: "Voces",
+    eqRock: "Rock",
+    eqAcoustic: "Acústico",
+    eqBand: "Banda de {hz} Hz",
+    eqHeadroom:
+      "Para reducir la saturación al subir bandas, el ecualizador baja el nivel general. Presets como Bass Boost pueden sonar más bajos; es normal y puedes ajustar el volumen.",
+    eqName: "Nombre del perfil",
+    eqSave: "Guardar perfil",
+    eqDelete: "Eliminar perfil",
+    eqNameTaken: "Ya tienes un perfil con ese nombre.",
+    eqSaving: "Guardando ajustes…",
     pinPlaylist: "Fijar playlist",
     movePinnedUp: "Mover fijada hacia arriba",
     movePinnedDown: "Mover fijada hacia abajo",
@@ -54,10 +77,13 @@ export const strings = {
     navLibrary: "Tu biblioteca",
     collapseLibrary: "Contraer la biblioteca",
     expandLibrary: "Expandir la biblioteca",
+    resizeLibrary: "Cambiar ancho de la biblioteca",
+    resizeQueue: "Cambiar ancho de la cola",
     navSettings: "Ajustes",
     navSearch: "Buscar",
     tabLibrary: "Biblioteca",
     backToLibrary: "Volver a la biblioteca",
+    backToHome: "Volver al inicio",
 
     libraryTitle: "Tu biblioteca",
     likedSongs: "Canciones que te gustan",
@@ -67,6 +93,21 @@ export const strings = {
     greetingAfternoon: "Buenas tardes",
     greetingNight: "Buenas noches",
     quickAccess: "Accesos rápidos",
+    editHome: "Editar inicio",
+    editHomeDone: "Listo",
+    homeView: "Cómo se ven los accesos rápidos",
+    homeViewRows: "Con nombre",
+    homeViewCovers: "Solo portadas",
+    addQuickTile: "Agregar a accesos rápidos",
+    removeQuickTile: "Quitar «{name}» de accesos rápidos",
+    quickAccessCount: "{count} de {max}",
+    quickAccessFull: "Ya tienes {max}. Quita uno para agregar otro.",
+    quickPickerSearch: "Busca en tu biblioteca",
+    quickPickerEmpty: "Ninguna coincide con tu búsqueda.",
+    homeSections: "Secciones de inicio",
+    homeSectionsHint: "Arrastra para cambiar el orden, o usa las flechas del teclado.",
+    showSection: "Mostrar «{name}»",
+    hideSection: "Ocultar «{name}»",
     keepListening: "Sigue escuchando",
     mostPlayed: "Lo más escuchado",
     mostPlayedNote: "Últimas 4 semanas · calculado en este equipo, nada sale de aquí",
@@ -90,6 +131,36 @@ export const strings = {
     historySettingHint: "Guarda lo que escuchas para el Inicio. Nunca sale de tu equipo.",
     clearHistory: "Borrar historial",
     historyCleared: "Historial borrado",
+    connectionsTitle: "Conexiones",
+    connectionsHint:
+      "Lo que compartes con servicios que ya usas. Todo viene apagado y nada va a Star Music.",
+    consentSpotifyPlays: "Que tus minutos cuenten en tu cuenta",
+    consentSpotifyPlaysHint:
+      "Lo que escuchas aquí aparece en tu historial y tus estadísticas de Spotify.",
+    consentSpotifyPlaysWhat:
+      "Cada canción que escuchas más de 30 segundos: cuál es, desde qué playlist la pusiste, cuándo empezó y cuánto sonó de verdad. Va con el identificador de este dispositivo, que Spotify ya conoce por tu sesión.",
+    consentSpotifyPlaysTo: "Tu cuenta de Spotify, por la misma sesión con la que ya escuchas.",
+    consentSpotifyPlaysWhen: "Cuando cada canción termina o pasas a otra.",
+    consentDiscordPresence: "Mostrar lo que suena en Discord",
+    consentDiscordPresenceHint: "Tu estado de Discord dice qué estás escuchando.",
+    consentDiscordPresenceWhat:
+      "El título, el artista, el álbum, la portada y por dónde va la canción, con un botón a la página de Star Music.",
+    consentDiscordPresenceTo:
+      "La app de Discord de esta computadora y, desde ahí, quien pueda ver tu estado.",
+    consentDiscordPresenceWhen: "Mientras suena algo, y cada vez que cambia la canción.",
+    consentConnectDevice: "Usar Star Music desde tus otros dispositivos",
+    consentConnectDeviceHint: "Tu teléfono y tus parlantes ven Star Music y pueden controlarla.",
+    consentConnectDeviceWhat:
+      "Que Star Music es un dispositivo de tu cuenta, y lo que está sonando.",
+    consentConnectDeviceTo: "Tus otros dispositivos con la misma cuenta, a través de Spotify.",
+    consentConnectDeviceWhen: "Mientras Star Music está abierta.",
+    consentWhat: "Qué sale",
+    consentTo: "A quién",
+    consentWhen: "Cuándo",
+    consentPromise:
+      "Nada de esto va a Star Music ni a quien la hace. Puedes apagarlo cuando quieras y deja de enviarse en el acto.",
+    consentAllow: "Permitir",
+    consentNotNow: "Ahora no",
     // El DJ de la cuenta. Su card no muestra cuántas canciones tiene —no se
     // sabe hasta que se pide el mix— sino lo que es: alguien que elige.
     djSubtitle: "Elige la música por ti",
@@ -204,6 +275,7 @@ export const strings = {
 
     play: "Reproducir",
     pause: "Pausar",
+    resume: "Reanudar",
     previous: "Anterior",
     next: "Siguiente",
     shuffle: "Aleatorio",
@@ -563,6 +635,28 @@ export const strings = {
     soloistRemove: "Quitar",
   },
   en: {
+    equalizer: "Music equalizer",
+    eqEnable: "Enable",
+    eqHint: "Ten bands, from bass to treble. Your settings and profiles stay on this device.",
+    eqSoloist: "Soloist has its own audio output. This EQ applies to the built-in player.",
+    eqPreset: "Equalizer preset",
+    eqCustom: "Custom",
+    eqGeneral: "General presets",
+    eqSaved: "My profiles",
+    eqFlat: "Flat",
+    eqBass: "Bass Boost",
+    eqTreble: "Treble",
+    eqVocal: "Vocals",
+    eqRock: "Rock",
+    eqAcoustic: "Acoustic",
+    eqBand: "{hz} Hz band",
+    eqHeadroom:
+      "Boosting bands lowers the overall output to reduce clipping. Presets such as Bass Boost may sound quieter; this is expected, and you can adjust the volume.",
+    eqName: "Profile name",
+    eqSave: "Save profile",
+    eqDelete: "Delete profile",
+    eqNameTaken: "You already have a profile with that name.",
+    eqSaving: "Saving settings…",
     pinPlaylist: "Pin playlist",
     movePinnedUp: "Move pinned playlist up",
     movePinnedDown: "Move pinned playlist down",
@@ -603,10 +697,13 @@ export const strings = {
     navLibrary: "Your library",
     collapseLibrary: "Collapse the library",
     expandLibrary: "Expand the library",
+    resizeLibrary: "Resize library",
+    resizeQueue: "Resize play queue",
     navSettings: "Settings",
     navSearch: "Search",
     tabLibrary: "Library",
     backToLibrary: "Back to the library",
+    backToHome: "Back to Home",
 
     libraryTitle: "Your library",
     likedSongs: "Liked Songs",
@@ -616,6 +713,21 @@ export const strings = {
     greetingAfternoon: "Good afternoon",
     greetingNight: "Good evening",
     quickAccess: "Quick access",
+    editHome: "Edit Home",
+    editHomeDone: "Done",
+    homeView: "How quick access looks",
+    homeViewRows: "With names",
+    homeViewCovers: "Covers only",
+    addQuickTile: "Add to quick access",
+    removeQuickTile: "Remove “{name}” from quick access",
+    quickAccessCount: "{count} of {max}",
+    quickAccessFull: "You have {max} already. Remove one to add another.",
+    quickPickerSearch: "Search your library",
+    quickPickerEmpty: "Nothing matches your search.",
+    homeSections: "Home sections",
+    homeSectionsHint: "Drag to change the order, or use the arrow keys.",
+    showSection: "Show “{name}”",
+    hideSection: "Hide “{name}”",
     keepListening: "Keep listening",
     mostPlayed: "Most played",
     mostPlayedNote: "Last 4 weeks · worked out on this computer, nothing leaves it",
@@ -639,6 +751,35 @@ export const strings = {
     historySettingHint: "Keeps what you listen to for Home. It never leaves your computer.",
     clearHistory: "Clear history",
     historyCleared: "History cleared",
+    connectionsTitle: "Connections",
+    connectionsHint:
+      "What you share with services you already use. Everything starts off, and nothing goes to Star Music.",
+    consentSpotifyPlays: "Count your listening on your account",
+    consentSpotifyPlaysHint: "What you play here shows up in your Spotify history and stats.",
+    consentSpotifyPlaysWhat:
+      "Each song you listen to for more than 30 seconds: which one, which playlist you played it from, when it started and how long you actually heard it. It goes with this device's identifier, which Spotify already knows from your session.",
+    consentSpotifyPlaysTo:
+      "Your Spotify account, through the same session you already listen with.",
+    consentSpotifyPlaysWhen: "When each song ends or you move on to another.",
+    consentDiscordPresence: "Show what's playing on Discord",
+    consentDiscordPresenceHint: "Your Discord status says what you're listening to.",
+    consentDiscordPresenceWhat:
+      "The song's title, artist, album, cover and how far in it is, with a button to the Star Music page.",
+    consentDiscordPresenceTo:
+      "The Discord app on this computer and, from there, anyone who can see your status.",
+    consentDiscordPresenceWhen: "While something plays, and every time the song changes.",
+    consentConnectDevice: "Control Star Music from your other devices",
+    consentConnectDeviceHint: "Your phone and speakers see Star Music and can control it.",
+    consentConnectDeviceWhat: "That Star Music is a device on your account, and what it's playing.",
+    consentConnectDeviceTo: "Your other devices on the same account, through Spotify.",
+    consentConnectDeviceWhen: "While Star Music is open.",
+    consentWhat: "What leaves",
+    consentTo: "Who gets it",
+    consentWhen: "When",
+    consentPromise:
+      "None of it goes to Star Music or the people who make it. Turn it off whenever you like, and it stops right away.",
+    consentAllow: "Allow",
+    consentNotNow: "Not now",
     // The account's DJ. Its card does not say how many songs it has —that is
     // only known once the mix is asked for— but what it is: someone who picks.
     djSubtitle: "Picks the music for you",
@@ -752,6 +893,7 @@ export const strings = {
 
     play: "Play",
     pause: "Pause",
+    resume: "Resume",
     previous: "Previous",
     next: "Next",
     shuffle: "Shuffle",
@@ -1123,6 +1265,12 @@ const errorsEs = {
   bad_response: "Spotify respondió algo que no entendemos.",
   token_refresh_failed: "No se pudo renovar la sesión. Vuelve a entrar.",
   command_failed: "La operación falló.",
+  eq_invalid:
+    "Revisa las bandas y los nombres de tus perfiles de EQ. Los nombres deben ser únicos y tener entre 1 y 64 caracteres.",
+  preferences_save_failed:
+    "No se pudieron guardar tus preferencias. Revisa el espacio y los permisos del equipo.",
+  preferences_load_failed:
+    "No se pudieron recuperar tus preferencias. Se conservaron los ajustes de esta ventana.",
   session_busy: "La sesión está ocupada. Inténtalo de nuevo.",
   image_too_large: "Esa imagen pesa más de 25 MB. Prueba con una más liviana.",
   image_unsupported:
@@ -1212,6 +1360,11 @@ const errorsEs = {
   soloist_no_key: "Falta tu clave de Soloist.",
   soloist_no_dir: "No hay dónde guardar Soloist en esta computadora.",
   soloist_unsupported: "Soloist todavía no está disponible en este sistema.",
+  // Neither reaches a person through the Settings rows, which only offer what
+  // the build has: they are a stale window or a forged call, and saying so beats
+  // an unexplained switch that springs back.
+  unknown_integration: "Esa conexión no existe en esta versión.",
+  integration_unavailable: "Esa conexión todavía no está disponible.",
 };
 
 /**
@@ -1234,6 +1387,12 @@ export const errors: Record<Lang, Record<keyof typeof errorsEs, string>> = {
     bad_response: "Spotify sent back something we don't understand.",
     token_refresh_failed: "Couldn't renew the session. Sign in again.",
     command_failed: "The operation failed.",
+    eq_invalid:
+      "Check the EQ bands and profile names. Names must be unique and contain 1 to 64 characters.",
+    preferences_save_failed:
+      "Your preferences could not be saved. Check disk space and permissions.",
+    preferences_load_failed:
+      "Your preferences could not be restored. This window's settings were kept.",
     session_busy: "The session is busy. Try again.",
     image_too_large: "That picture is over 25 MB. Try a lighter one.",
     image_unsupported: "That file isn't a picture we can use. Try PNG, JPEG, WebP or GIF.",
@@ -1273,5 +1432,7 @@ export const errors: Record<Lang, Record<keyof typeof errorsEs, string>> = {
     soloist_no_key: "Your Soloist key is missing.",
     soloist_no_dir: "There's nowhere to keep Soloist on this computer.",
     soloist_unsupported: "Soloist isn't available on this system yet.",
+    unknown_integration: "That connection doesn't exist in this version.",
+    integration_unavailable: "That connection isn't available yet.",
   },
 };

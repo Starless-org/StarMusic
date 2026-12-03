@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import type { StringKey } from "../lib/i18n";
 import { useLibraryOrganisation } from "../lib/libraryOrganisation";
+import type { SidebarTransport } from "../lib/sidebarPlayback";
 import {
   type Account,
   coverImage,
@@ -16,6 +17,7 @@ import { DjArtwork } from "./DjArtwork";
 import { LibrarySortMenu, LibraryViewToggle } from "./LibraryControls";
 import { LikedCover } from "./LikedCover";
 import { PlaylistTile } from "./PlaylistTile";
+import { SidebarPlayButton } from "./SidebarPlayButton";
 
 /** Two widths, and the space each one claims from the content area. */
 const RAIL_PX = 72;
@@ -27,6 +29,7 @@ const at = (index: number) => ({ "--i": index }) as React.CSSProperties;
 import { SHEET_EXIT, SPRING_SHEET } from "../lib/motion";
 
 type LibrarySidebarProps = {
+  width?: number;
   t: Record<StringKey, string>;
   account: Account | null;
   playlists: Playlist[];
@@ -61,6 +64,10 @@ type LibrarySidebarProps = {
   view: LibraryView;
   onViewChange: (view: LibraryView) => void;
   onSelect: (id: string) => void;
+  onPlay: (id: string) => void;
+  playingRequest?: string | null;
+  transport?: SidebarTransport | null;
+  playError?: string | null;
   /** Called on approach, so the list is already loaded by the time it is opened. */
   onPrefetch?: (playlistId: string) => void;
   /**
@@ -102,6 +109,7 @@ type LibrarySidebarProps = {
  * different order.
  */
 export function LibrarySidebar({
+  width = PANEL_PX,
   t,
   account,
   playlists,
@@ -116,6 +124,10 @@ export function LibrarySidebar({
   view,
   onViewChange,
   onSelect,
+  onPlay,
+  playingRequest,
+  transport,
+  playError,
   onPrefetch,
   onNewPlaylist,
 }: LibrarySidebarProps) {
@@ -206,7 +218,7 @@ export function LibrarySidebar({
       // things at different speeds" this was meant to avoid. One transition for
       // both means the gap is the same 20 px on every frame, and `data-still`
       // stops both at once.
-      style={{ width: collapsed ? RAIL_PX : PANEL_PX }}
+      style={{ width: collapsed ? RAIL_PX : width }}
       className={`surface pointer-events-auto absolute top-[104px] ${barPresent ? "bottom-[144px]" : "bottom-5"} left-5 z-20 flex flex-col overflow-hidden rounded-card transition-[width,bottom] duration-[var(--dur-panel)] ease-[var(--ease-glass)]`}
     >
       {/*
@@ -245,7 +257,7 @@ export function LibrarySidebar({
               // The arriving layer is visible at once and its pieces cascade in
               // (`.cascade` in index.css); the leaving one fades out as a whole.
               data-shown={shown}
-              style={{ width: rail ? RAIL_PX : PANEL_PX }}
+              style={{ width: rail ? RAIL_PX : width }}
               className={`absolute inset-y-0 left-0 flex flex-col transition-opacity ease-[var(--ease-glass)] ${
                 shown ? "opacity-100 duration-100" : "pointer-events-none opacity-0 duration-150"
               }`}
@@ -270,6 +282,15 @@ export function LibrarySidebar({
                       <TriangleAlert className="size-4" aria-label={explain(organisation.error)} />
                     ) : (
                       explain(organisation.error)
+                    )}
+                  </p>
+                )}
+                {playError && (
+                  <p role="alert" title={playError} className="px-2 py-2 text-[12px] text-warn-ink">
+                    {collapsed ? (
+                      <TriangleAlert className="size-4" aria-label={playError} />
+                    ) : (
+                      playError
                     )}
                   </p>
                 )}
@@ -407,7 +428,7 @@ export function LibrarySidebar({
                       <div
                         key={playlist.id}
                         style={at(4 + index)}
-                        className={`cascade rounded-[12px] ${organisation.preference(playlist.id).pinned ? "cursor-grab active:cursor-grabbing" : ""} ${dropPin === playlist.id ? "ring-2 ring-accent" : ""}`}
+                        className={`cascade group/sidebar relative rounded-[12px] ${organisation.preference(playlist.id).pinned ? "cursor-grab active:cursor-grabbing" : ""} ${dropPin === playlist.id ? "ring-2 ring-accent" : ""}`}
                         {...pinDrag(playlist.id)}
                         // A right-click opens its menu (lib/contextMenu.ts). Not the DJ's: no songs to queue.
                         data-playlist-id={isDjCard(playlist) ? undefined : playlist.id}
@@ -432,6 +453,18 @@ export function LibrarySidebar({
                               : undefined
                           }
                         />
+                        {!collapsed && !isDjCard(playlist) && playlist.tracks?.total !== 0 && (
+                          <SidebarPlayButton
+                            label={`${transport?.id === playlist.id ? (transport.playing ? t.pause : t.resume) : t.play} — ${playlist.name}`}
+                            playing={transport?.id === playlist.id && transport.playing}
+                            busy={
+                              playingRequest === playlist.id ||
+                              (transport?.id === playlist.id && transport.loading)
+                            }
+                            onPlay={() => onPlay(playlist.id)}
+                            className="top-2 right-2"
+                          />
+                        )}
                       </div>
                     ))}
                   </div>
@@ -526,7 +559,7 @@ export function LibrarySidebar({
                       <div
                         key={playlist.id}
                         style={at(4 + index)}
-                        className={`cascade w-full rounded-[14px] ${organisation.preference(playlist.id).pinned ? "cursor-grab active:cursor-grabbing" : ""} ${dropPin === playlist.id ? "ring-2 ring-accent" : ""}`}
+                        className={`cascade group/sidebar relative w-full rounded-[14px] ${organisation.preference(playlist.id).pinned ? "cursor-grab active:cursor-grabbing" : ""} ${dropPin === playlist.id ? "ring-2 ring-accent" : ""}`}
                         {...pinDrag(playlist.id)}
                         data-playlist-id={isDjCard(playlist) ? undefined : playlist.id}
                       >
@@ -537,7 +570,7 @@ export function LibrarySidebar({
                           onFocus={() => warm?.()}
                           title={playlist.name}
                           className={`relative flex w-full shrink-0 items-center rounded-[14px] text-left transition-colors duration-200 ${
-                            collapsed ? "justify-center py-1" : "gap-3 px-2 py-2"
+                            collapsed ? "justify-center py-1" : "gap-3 py-2 pr-11 pl-2"
                           } ${selected ? "bg-white/12" : "hover:bg-white/6"}`}
                         >
                           {mark(selected)}
@@ -579,6 +612,22 @@ export function LibrarySidebar({
                             />
                           )}
                         </button>
+                        {!collapsed && !isDjCard(playlist) && playlist.tracks?.total !== 0 && (
+                          <SidebarPlayButton
+                            label={`${transport?.id === playlist.id ? (transport.playing ? t.pause : t.resume) : t.play} — ${playlist.name}`}
+                            playing={transport?.id === playlist.id && transport.playing}
+                            busy={
+                              playingRequest === playlist.id ||
+                              (transport?.id === playlist.id && transport.loading)
+                            }
+                            onPlay={() => onPlay(playlist.id)}
+                            className={
+                              collapsed
+                                ? "bottom-0 left-1/2 -translate-x-1/2"
+                                : "top-1/2 right-2 -translate-y-1/2"
+                            }
+                          />
+                        )}
                       </div>
                     );
                   })}

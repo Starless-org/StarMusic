@@ -15,6 +15,8 @@ Two constraints sharpen it, and both come from PRODUCT.md rather than from taste
 
 ## Shape
 
+The expanded library and desktop play queue can be resized horizontally from their inner edges (240–480px, capped by the viewport to preserve the content column). A guide follows the pointer while the content stays fixed; releasing applies the width once. Cancelling the drag keeps the previous width. The width is kept across restarts. The player bar remains full width. Resize separators also support arrow keys, Home and End.
+
 Three floating layers over a black ground lit by a grey bloom, and no more.
 
 | Layer | Role | Radius |
@@ -50,7 +52,7 @@ The wordmark is lowercase "star music" in Syne 700, −0.03em, silver gradient (
 
 ## Colour
 
-"A night without stars": deep blacks, one warm light. The same tokens as the landing (`site/DESIGN.md`) and `brand-kit/tokens.css`. Roughly 60% Void, 22% Night, 10% Bone, the rest accents.
+"A night without stars": deep blacks, one warm light. The same tokens as the landing (`docs/star-music/DESIGN.md` in Starless-org/Starless) and `brand-kit/tokens.css`. Roughly 60% Void, 22% Night, 10% Bone, the rest accents.
 
 | Token | Value | Use |
 |---|---|---|
@@ -240,6 +242,16 @@ What that means concretely:
   to somebody who knows what it means; two copies of the app on one machine used to
   look identical.
 
+## Music equalizer
+
+Audio settings place the EQ after quality, normalisation and crossfade. A single
+bordered settings card holds the enable control, preset picker, ten labelled
+vertical native ranges and the named-profile form. Five bands per row on narrow
+screens keep every control reachable. Gains are shown in dB and each range has
+an accessible frequency label. Profiles use names chosen by the person and live
+on this device. A pending save and an unsuccessful save are shown explicitly.
+Boosts receive automatic headroom compensation in the native audio path.
+
 ## Player bar geometry
 
 Three columns — `1fr auto 1fr` — so the transport sits on the optical centre of the
@@ -291,6 +303,23 @@ away from an already open playlist or stop music.
 
 Pin, archive and move actions close their menu after saving successfully. A failed
 save keeps the menu open with the error, so closing it never implies lost work succeeded.
+
+## Sidebar playback
+
+An actual playlist with songs gets a play button when approached or focused,
+in the list, grid and collapsed rail. The accent disc is a sibling of the
+navigation button: playing keeps the current screen, while clicking the name
+or artwork opens the playlist. A loading request keeps its spinner visible.
+In the collapsed rail the play control has its own slot below the cover, so
+every part of the artwork remains a navigation target.
+The playlist that owns the current queue shows Pause while playing and Resume
+while paused. These toggle the existing player without reloading the song or
+replacing the queue. Other playlists still offer Play from the beginning.
+Empty playlists offer no play action; the DJ keeps its existing card action.
+Failed library requests are explained in the sidebar without replacing the
+current queue. The latest playback intent wins when requests overlap.
+Fetching a playlist does not invalidate playback: a failed request during a
+DJ introduction must still let that introduction start its song.
 
 ## The phone
 

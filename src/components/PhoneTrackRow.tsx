@@ -49,7 +49,7 @@ export function PhoneTrackRow({
         onPlay?.(track);
       }}
       onKeyDown={(e) => {
-        if (e.key !== "Enter" && e.key !== " ") return;
+        if (e.key !== "Enter") return;
         e.preventDefault();
         onPlay?.(track);
       }}

@@ -646,6 +646,21 @@
 }
 
 /*
+ * **The phone's content: the fade stays, so the frost goes.** On the phone
+ * `<main>` keeps its mask at every opacity —it has no `content-fade` and no
+ * `EdgeFade`— so it is a backdrop root, and a `backdrop-filter` inside it blurs
+ * the inside of `<main>`, never the picture. Measured on a Galaxy S22 over the
+ * 250 songs of a playlist, which are one 16,000px `surface-card`: screenshots
+ * with and without the blur are the same picture, and without it the GPU spent
+ * 38% less finishing each frame (1272ms → 792ms over three swipes) and 40% less
+ * rasterising (759ms → 459ms). A blur nobody sees, paid on every frame of a
+ * scroll, on a battery. The tint stays: that is the part that shows.
+ */
+:root[data-phone] main :is(.surface, .surface-tile, .surface-card, .surface-chip) {
+  backdrop-filter: none;
+}
+
+/*
  * The fade that replaces the mask while the surfaces frost (`EdgeFade` in App.tsx):
  * a strip of the ground at each edge, opaque at the window's side and clear at the
  * content's. Without frost the mask is still there, and the strips stay out.
@@ -675,6 +690,57 @@
 
 @utility arrive {
   animation: arrive var(--dur-panel) var(--ease-glass) both;
+}
+
+/*
+ * The phone's page arriving (App.tsx, `pageKey`): going deeper comes in from
+ * the right, back comes in from the left, and a tab rises in place. Opacity
+ * on the page is safe here and only here: on the phone nothing inside `<main>`
+ * frosts (see `:root[data-phone] main` below), so there is no blur for a fading
+ * parent to take away. Transform and opacity only, so the compositor plays it.
+ */
+@keyframes page-forward {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+@keyframes page-back {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+
+@keyframes page-tab {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@utility page-forward {
+  animation: page-forward 340ms var(--ease-glass) backwards;
+}
+
+@utility page-back {
+  animation: page-back 340ms var(--ease-glass) backwards;
+}
+
+@utility page-tab {
+  animation: page-tab 260ms var(--ease-glass) backwards;
+}
+
+/* The tab bar's icon, when its tab becomes the one you are on. */
+@keyframes tab-pop {
+  40% {
+    transform: scale(1.18);
+  }
+}
+
+@utility tab-pop {
+  animation: tab-pop 360ms var(--ease-glass);
 }
 
 /*
@@ -889,6 +955,40 @@
   background-color: var(--color-ink);
 }
 
+/*
+ * The same recipe standing up, for the equalizer's bands. A band is a boost or a
+ * cut around 0 dB, so the fill runs from the centre to the thumb and not from the
+ * bottom: `--from` and `--to` are the two ends, as percentages from the bottom.
+ * `direction: rtl` is what puts the minimum at the bottom of a vertical range.
+ */
+.slider-vertical {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 16px;
+  height: 120px;
+}
+
+.slider-vertical::-webkit-slider-runnable-track {
+  width: 4px;
+  height: 100%;
+  background-image: linear-gradient(
+    to top,
+    rgb(var(--line-rgb) / 0.16) 0 var(--from, 50%),
+    var(--color-ink) var(--from, 50%) var(--to, 50%),
+    rgb(var(--line-rgb) / 0.16) var(--to, 50%) 100%
+  );
+}
+
+.slider-vertical::-webkit-slider-thumb {
+  margin-top: 0;
+  margin-left: -4px;
+}
+
+.slider-vertical::-moz-range-track {
+  width: 4px;
+  height: 100%;
+}
+
 @layer base {
   * {
     -webkit-font-smoothing: antialiased;
@@ -984,6 +1084,16 @@
 
   /* The arrows are most of the reason this block exists. */
   ::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  /*
+   * **The phone has no scrollbar.** A finger scrolls by dragging the content
+   * itself, so the bar is not a control there, only a grey stripe over the
+   * songs; no phone app draws one. The content still scrolls, and the pill
+   * stays on the desktop, where a mouse grabs it.
+   */
+  :root[data-phone] ::-webkit-scrollbar {
     display: none;
   }
 }

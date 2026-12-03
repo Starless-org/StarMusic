@@ -35,6 +35,8 @@ pub fn settings_path() -> Option<PathBuf> {
 /// failing the whole parse.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Settings {
+    #[serde(default)]
+    pub ui_preferences: Option<serde_json::Value>,
     /// The user's chosen volume, on librespot's 0..=65535 scale.
     ///
     /// Stored **before** attenuation. `PlaybackState::apply_volume` maps this
@@ -130,6 +132,14 @@ pub struct Settings {
     /// How soft the background picture is drawn, 0..=100 of the frontend's range.
     #[serde(default)]
     pub background_blur: Option<u8>,
+
+    /// What the person allowed to leave the machine, by integration id
+    /// (`consent.rs`). Empty means nothing, which is the default for everyone.
+    ///
+    /// **Not part of the customisation reset**: a "back to default look" button
+    /// that quietly changed what is shared would be the opposite of a consent.
+    #[serde(default)]
+    pub consents: BTreeMap<String, crate::consent::Grant>,
 }
 
 /// Back to what ships: everything under Settings → Customisation, and nothing else.
@@ -166,24 +176,90 @@ fn update(change: impl FnOnce(&mut Settings)) {
     let Some(path) = settings_path() else {
         return;
     };
-    if let Some(parent) = path.parent()
-        && let Err(e) = fs::create_dir_all(parent)
-    {
-        log::warn!("no se pudo crear el directorio de ajustes: {e}");
-        return;
+    if let Err(error) = update_at(&path, change) {
+        log::warn!("no se pudieron guardar los ajustes: {error}");
     }
+}
 
-    let mut settings = load();
+// Volume, consent and appearance can write on different threads. Serialising
+// their read-modify-write prevents one setting from erasing another; replacing
+// a complete temporary file keeps startup from reading half-written JSON.
+static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn update_at(path: &std::path::Path, change: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
+    let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut settings = fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Settings>(&raw).ok())
+        .unwrap_or_default();
     change(&mut settings);
+    let json = serde_json::to_vec_pretty(&settings)?;
+    let temporary = path.with_extension("json.tmp");
+    fs::write(&temporary, json)?;
+    fs::rename(temporary, path)
+}
 
-    match serde_json::to_string_pretty(&settings) {
-        Ok(json) => {
-            if let Err(e) = fs::write(&path, json) {
-                log::warn!("no se pudieron guardar los ajustes: {e}");
-            }
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UiPreferences {
+    pub updated_at: u64,
+    pub language: String,
+    pub shuffle: bool,
+    pub repeat: String,
+    pub library_width: u16,
+    pub queue_width: u16,
+    pub library_open: bool,
+    pub library_collapsed: bool,
+    pub queue_open: bool,
+}
+
+impl Default for UiPreferences {
+    fn default() -> Self {
+        Self {
+            updated_at: 0,
+            language: "es".into(),
+            shuffle: false,
+            repeat: "off".into(),
+            library_width: 240,
+            queue_width: 240,
+            library_open: true,
+            library_collapsed: true,
+            queue_open: true,
         }
-        Err(e) => log::warn!("no se pudo serializar los ajustes: {e}"),
     }
+}
+
+impl UiPreferences {
+    fn validated(mut self) -> Self {
+        if !["es", "en"].contains(&self.language.as_str()) {
+            self.language = "es".into();
+        }
+        if !["off", "all", "one"].contains(&self.repeat.as_str()) {
+            self.repeat = "off".into();
+        }
+        self.library_width = self.library_width.clamp(240, 480);
+        self.queue_width = self.queue_width.clamp(240, 480);
+        self
+    }
+}
+
+pub fn ui_preferences() -> Option<UiPreferences> {
+    load()
+        .ui_preferences
+        .and_then(|value| serde_json::from_value::<UiPreferences>(value).ok())
+        .map(UiPreferences::validated)
+}
+
+pub fn save_ui_preferences(value: UiPreferences) -> Result<(), String> {
+    let path = settings_path().ok_or("preferences_save_failed")?;
+    let value = serde_json::to_value(value.validated()).map_err(|_| "preferences_save_failed")?;
+    update_at(&path, |settings| settings.ui_preferences = Some(value)).map_err(|error| {
+        log::warn!("no se pudieron guardar las preferencias: {error}");
+        "preferences_save_failed".into()
+    })
 }
 
 /// How opaque the surfaces are when nobody has said otherwise.
@@ -547,6 +623,12 @@ pub fn saved_history_enabled() -> bool {
     load().history_enabled.unwrap_or(true)
 }
 
+/// Change the grants. Only `consent.rs` calls this: it is the one place that
+/// decides what a grant is.
+pub fn update_consents(change: impl FnOnce(&mut BTreeMap<String, crate::consent::Grant>)) {
+    update(|settings| change(&mut settings.consents));
+}
+
 /// Remember the streaming quality. Refuses anything outside [`AUDIO_QUALITIES`],
 /// like the library sort.
 pub fn save_audio_quality(quality: &str) {
@@ -600,6 +682,47 @@ pub fn saved_crossfade_seconds() -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn concurrent_settings_updates_preserve_other_preferences_and_complete_json() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static ID: AtomicU64 = AtomicU64::new(0);
+        let directory = std::env::temp_dir().join(format!("star-settings-{}-{}", std::process::id(), ID.fetch_add(1, Ordering::Relaxed)));
+        let path = directory.join("settings.json");
+        super::update_at(&path, |settings| settings.accent = Some("#123456".into())).unwrap();
+        std::thread::scope(|scope| {
+            for (name, value) in [("motion", "off"), ("grain", "on"), ("blur", "off")] {
+                let path = &path;
+                scope.spawn(move || {
+                    for _ in 0..20 {
+                        super::update_at(path, |settings| { settings.effects.insert(name.into(), value.into()); }).unwrap();
+                        let raw = std::fs::read_to_string(path).unwrap();
+                        serde_json::from_str::<super::Settings>(&raw).unwrap();
+                    }
+                });
+            }
+        });
+        let saved: super::Settings = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.accent.as_deref(), Some("#123456"));
+        assert_eq!(saved.effects.len(), 3);
+        assert!(!path.with_extension("json.tmp").exists());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn ui_preferences_validate_and_survive_customisation_reset() {
+        let prefs = super::UiPreferences { language: "en".into(), shuffle: true, repeat: "all".into(),
+            library_width: 999, queue_width: 0, ..Default::default() }.validated();
+        assert_eq!(prefs.library_width, 480);
+        assert_eq!(prefs.queue_width, 240);
+        let value = serde_json::to_value(&prefs).unwrap();
+        assert_eq!(value["language"], "en");
+        assert_eq!(value["libraryWidth"], 480);
+        let mut settings = super::Settings { ui_preferences: Some(value.clone()), volume: Some(123),
+            ..Default::default() };
+        super::clear_customisation(&mut settings);
+        assert_eq!(settings.ui_preferences, Some(value));
+        assert_eq!(settings.volume, Some(123));
+    }
     use super::{
         clear_customisation, is_hex_color, known_or_default, Settings, DEFAULT_LIBRARY_SORT,
         DEFAULT_TRACK_ORDER, EFFECTS, LIBRARY_SORTS, LIBRARY_VIEWS, TRACK_ORDERS,

@@ -24,7 +24,7 @@ App instalada  ──GET──▶  github.com/OWNER/REPO/releases/latest/downloa
 La llave del updater ya existe. Para revisar que esté todo en su lugar:
 
 ```bash
-bunx star init updater
+bun node_modules/@baironvillar/star/src/cli.ts init updater
 ```
 
 Mira la llave pública de `src-tauri/tauri.conf.json`, el secreto
@@ -55,10 +55,9 @@ Nadie commitea directo en `develop` ni en `main` (ver
 versión tampoco: sale de una rama `release/<versión>` y llega a `develop` por
 un PR.
 
-1. **Escribe las notas** en `CHANGELOG.md`, bajo `## [Sin publicar]`, y la
-   entrada en `src/lib/changelog.ts` (la que la app muestra en Diagnóstico), en
-   los dos idiomas. No hace falta commitear el changelog: viaja en el commit de
-   la versión.
+1. **Revisa las notas** de `CHANGELOG.md`, bajo `## [Sin publicar]`, en los dos
+   idiomas. En la rama `release/<versión>` se copian a `src/lib/changelog.ts`,
+   que es lo que la app muestra en Diagnóstico.
 2. **Prepara la versión**, desde `develop` al día:
 
    ```bash
@@ -144,7 +143,7 @@ y el cuerpo de la release —y las notas del manifest— son la sección del
 changelog de esa versión. Para revisar una release, publicada o no:
 
 ```bash
-bunx star release check v0.7.0 --platforms windows
+bun node_modules/@baironvillar/star/src/cli.ts release check v0.7.0 --platforms windows
 ```
 
 Las releases viejas (hasta la 0.6.0) se armaron con un flujo anterior y sus
@@ -298,7 +297,7 @@ arma el `latest.json` con el repositorio desde el que corre, así que el
 `STAR_MUSIC_REPO` manual dejó de tener sentido y sólo queda como herramienta para
 generar el manifest localmente.
 
-**Sin `pubkey`, `tauri build` falla** — a propósito. En un fork, `bunx star init
-updater` genera la llave y escribe la pública. Un actualizador sin llave pública es
+**Sin `pubkey`, `tauri build` falla** — a propósito. En un fork, `bun node_modules/@baironvillar/star/src/cli.ts
+init updater` genera la llave y escribe la pública. Un actualizador sin llave pública es
 un actualizador que no verifica nada, y prefiere no compilar antes que compilar
 inseguro.

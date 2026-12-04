@@ -249,7 +249,8 @@ Escrito para que no haya que volver a discutirlo.
 
 - **Analytics de uso.** Ningún dato de uso va a Star Music ni a su autor: es una
   restricción de producto, no una opción. Las integraciones con permiso mandan
-  datos al servicio que eligió la persona, nunca a nosotros. El reporte de crash es la excepción acotada: sólo ocurre tras un crash,
+  datos al servicio que eligió la persona; la única que pasa por un servicio
+  propio es Amigos, cifrada y sin analítica (`PRODUCT.md`). El reporte de crash es la excepción acotada: sólo ocurre tras un crash,
   sólo con un botón, y sólo con el log ya limpiado.
 - **Quitar el feed algorítmico.** El feed se queda. `PRODUCT.md` lo dice
   explícitamente y es una de las tres afirmaciones que un cliente vecino no

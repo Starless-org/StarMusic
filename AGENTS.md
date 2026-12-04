@@ -92,6 +92,7 @@ docs/android.md           llevar la app a Android: lo que hay que medir antes
 docs/landing-hosting.md   dónde vive la landing (en Starless-org/Starless) y el redirect que quedó acá
 docs/soloist.md           la salida de emergencia para las cuentas sin claves: el plan con Soloist
 docs/reportar-reproducciones.md que lo escuchado cuente en la cuenta: la receta y lo que falta medir
+docs/friends.md           amigos: lo medido, el costo, el cifrado y las amenazas (el plan, en docs/plans/)
 ```
 
 **Antes de tocar la creación de playlists, lee `docs/escribir-playlists.md`.** Es
@@ -146,7 +147,13 @@ en ningún proto ni en ninguna issue:
    **comprobada en Rust donde sale el byte** (`consent.rs`) y revocable en el
    acto. Si la persona no acepta, esa integración no existe; el resto de la app
    funciona igual. La lista de integraciones es cerrada y vive en `PRODUCT.md`
-   ("Consented integrations"): una que no está ahí no se publica. El reporte de
+   ("Consented integrations"): una que no está ahí no se publica. **La única
+   que pasa por un servicio propio es Amigos**, aprobada el 4 de diciembre de
+   2026 y todavía sin publicar: sólo entrega datos entre dos personas que se
+   aceptaron, con el contenido cifrado de extremo a extremo, sin analítica, y
+   sin decir nunca que el servidor «no ve nada» (ve identificadores, IP, horas y
+   quién es amigo de quién). Los límites completos están en `PRODUCT.md` y el
+   orden de trabajo en `docs/plans/friends.md`. El reporte de
    crash y el feedback siguen saliendo sólo con un clic, y el log sigue siendo
    opt-in.
 3. **Nada del nombre ni de la marca de Spotify.** En ninguna parte de la marca:

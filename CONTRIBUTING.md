@@ -40,6 +40,9 @@ bun run hooks:install      # una vez por clon: los hooks de commit y de push
 bun run app                # la app completa con Tauri
 ```
 
+Si no eres parte del equipo, no puedes empujar ramas a este repositorio: clona
+tu fork en vez del original (ver [Contribuir desde un fork](#contribuir-desde-un-fork)).
+
 `bun run app:build` falla a propósito mientras no exista la llave de firma: no
 es un bug. El [README](README.md#la-llave-del-actualizador) explica por qué.
 
@@ -155,6 +158,48 @@ git branch -d fix/configuration-button
 Si hiciste rebase de una rama que ya estaba empujada, actualízala con
 `git push --force-with-lease`, nunca con un `--force` pelado. Eso se hace sólo
 sobre tu propia rama, nunca sobre `develop` ni `main`.
+
+#### Contribuir desde un fork
+
+El flujo de arriba es para quien puede empujar ramas a
+`Starless-org/StarMusic`. Si no eres parte del equipo, GitHub rechaza ese push,
+así que trabajas en tu propio fork y abres el PR desde ahí. Las reglas son las
+mismas: rama desde `develop`, nombre `tipo/descripcion-corta`, todo en inglés y
+el PR hacia `develop`.
+
+```bash
+# 1. Haz fork en GitHub y clona tu copia
+git clone https://github.com/<tu-usuario>/StarMusic.git
+cd StarMusic
+bun install
+bun run hooks:install
+
+# 2. Apunta al repositorio original para traer develop desde ahí
+git remote add upstream https://github.com/Starless-org/StarMusic.git
+git fetch upstream
+
+# 3. Crea la rama desde el develop del original, no desde el de tu fork
+git switch -c fix/configuration-button upstream/develop
+
+# 4. Antes de abrir el PR, trae lo que entró en develop mientras tanto
+git fetch upstream
+git rebase upstream/develop
+
+# 5. Empuja a tu fork y abre el PR hacia el develop del original
+git push -u origin fix/configuration-button
+gh pr create --repo Starless-org/StarMusic --base develop \
+  --title "fix(settings): keep the button enabled after saving"
+```
+
+Tres cosas que cambian con un fork:
+
+- **El CI no arranca solo la primera vez.** GitHub espera a que alguien del
+  equipo apruebe los workflows de quien contribuye por primera vez. Si tu PR
+  muestra los checks en espera, no es un error: falta esa aprobación.
+- **Deja marcado *Allow edits by maintainers*** al abrir el PR. Así el equipo
+  puede corregir un detalle en tu rama sin pedirte otra vuelta.
+- **El `develop` de tu fork no hace falta.** Se queda viejo y no importa: tus
+  ramas salen siempre de `upstream/develop`.
 
 #### Arreglos urgentes (`hotfix/`)
 
@@ -414,6 +459,9 @@ bun run hooks:install      # once per clone: the commit and push hooks
 bun run app                # the full app, with Tauri
 ```
 
+If you are not on the team, you cannot push branches to this repository: clone
+your fork instead of the original (see [Contributing from a fork](#contributing-from-a-fork)).
+
 `bun run app:build` fails on purpose until the signing key exists: it is not a
 bug. The [README](README.md#the-updater-key) explains why.
 
@@ -530,6 +578,48 @@ git branch -d fix/configuration-button
 If you rebased a branch that was already pushed, update it with
 `git push --force-with-lease`, never with a bare `--force`. That is only ever
 done on your own branch, never on `develop` or `main`.
+
+#### Contributing from a fork
+
+The flow above is for people who can push branches to `Starless-org/StarMusic`.
+If you are not on the team, GitHub rejects that push, so you work in your own
+fork and open the PR from there. The rules are the same: a branch from
+`develop`, named `type/short-description`, everything in English, and the PR
+into `develop`.
+
+```bash
+# 1. Fork on GitHub and clone your copy
+git clone https://github.com/<your-username>/StarMusic.git
+cd StarMusic
+bun install
+bun run hooks:install
+
+# 2. Point at the original repository to get develop from there
+git remote add upstream https://github.com/Starless-org/StarMusic.git
+git fetch upstream
+
+# 3. Create the branch from the original's develop, not your fork's
+git switch -c fix/configuration-button upstream/develop
+
+# 4. Before opening the PR, bring in what landed on develop meanwhile
+git fetch upstream
+git rebase upstream/develop
+
+# 5. Push to your fork and open the PR into the original's develop
+git push -u origin fix/configuration-button
+gh pr create --repo Starless-org/StarMusic --base develop \
+  --title "fix(settings): keep the button enabled after saving"
+```
+
+Three things change with a fork:
+
+- **CI does not start on its own the first time.** GitHub waits for someone on
+  the team to approve the workflows of a first-time contributor. If your PR
+  shows the checks waiting, nothing is wrong: that approval is missing.
+- **Leave *Allow edits by maintainers* checked** when you open the PR. That way
+  the team can fix a small detail on your branch without another round trip.
+- **Your fork's `develop` does not matter.** It goes stale and that is fine:
+  your branches always start from `upstream/develop`.
 
 #### Urgent fixes (`hotfix/`)
 

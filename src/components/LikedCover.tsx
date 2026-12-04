@@ -1,43 +1,53 @@
 import { useId } from "react";
+import { type Effects, useEffectsSettings, useLikedCover } from "../lib/spotify";
+
+export type LikedDesign = Effects["liked"];
 
 /**
- * Liked Songs' face, drawn in the logo's language.
+ * Liked Songs' face: the person's own picture, or one of the app's marks for it.
  *
- * **The same materials as the Star Music mark.** A dark glass plate, the mark's
- * ring with its fading glass gradient, and in the middle a heart lit from
- * inside: the accent under glass, blurred into a glow behind it, with a white
- * specular along its top. Spotify sends no cover for Liked Songs, and the old
- * flat accent square with a black heart was the one surface in the app that
- * looked like it came from somewhere else.
+ * **They are logos, not illustrations.** One heart, flat, in the accent: the
+ * glass heart with a glow and a ring that came before read as a picture of a
+ * button. The solid one ships; the person picks any other from the artwork on
+ * the playlist's screen or from Settings.
  *
- * **The heart is the accent, read live.** It fills with `--color-accent`, so a
- * colour picked in Settings repaints it with everything else and nothing here
- * has to listen for it. The plate and the ring stay grey on purpose: the
- * accent is the one warm light, as it is in the brand.
+ * **Every colour is a token, read live**, so a colour picked in Settings
+ * repaints the mark with everything else.
  *
- * One drawing for every size it is shown at, with one exception: **`compact`
- * drops the ring and lets the heart fill the plate.** At 36px in the rail's
- * list the heart took less than half the width and the ring the rest, and the
- * whole read as a target or a button more than a heart. The ring is the logo's
- * and it earns its place where there is room for it — the grid tile, the Home
- * card, 232px at the top of the screen. `useId` keeps the gradients of two
- * copies on screen from resolving to each other.
+ * Spotify sends no cover for Liked Songs, so what is chosen here lives on this
+ * machine and changes nothing on the account.
  */
 export function LikedCover({
   className = "",
   compact = false,
 }: {
   className?: string;
-  /** For the small sizes (64px and under): no ring, a bigger heart. */
+  /** For the small sizes (64px and under). */
   compact?: boolean;
 }) {
+  const custom = useLikedCover();
+  const { liked } = useEffectsSettings();
+
+  if (custom) {
+    return <img src={custom} alt="" className={`block size-full object-cover ${className}`} />;
+  }
+
+  return <LikedMark design={liked} compact={compact} className={className} />;
+}
+
+/** One design, whatever is chosen: the chooser draws all of them. */
+export function LikedMark({
+  design,
+  compact = false,
+  className = "",
+}: {
+  design: LikedDesign;
+  compact?: boolean;
+  className?: string;
+}) {
+  // Keeps the clip, the mask and the gradient of two copies on screen from
+  // resolving to each other.
   const id = useId().replace(/:/g, "");
-  const plate = `${id}-plate`;
-  const haze = `${id}-haze`;
-  const ring = `${id}-ring`;
-  const shine = `${id}-shine`;
-  const glow = `${id}-glow`;
-  const sheen = `${id}-sheen`;
 
   return (
     <svg
@@ -47,54 +57,99 @@ export function LikedCover({
       aria-hidden="true"
       focusable="false"
     >
-      <defs>
-        <linearGradient id={plate} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#24242C" />
-          <stop offset="1" stopColor="#0B0B0F" />
-        </linearGradient>
-        {/* The accent under the glass: a low warm light the plate sits over. */}
-        <radialGradient id={haze} cx="0.5" cy="0.62" r="0.55">
-          <stop offset="0" stopColor="var(--color-accent)" stopOpacity="0.32" />
-          <stop offset="1" stopColor="var(--color-accent)" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={ring} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.85" />
-          <stop offset="0.45" stopColor="#C4C1C8" stopOpacity="0.35" />
-          <stop offset="0.75" stopColor="#FFFFFF" stopOpacity="0.08" />
-          <stop offset="1" stopColor="#DAD7DD" stopOpacity="0.5" />
-        </linearGradient>
-        <linearGradient id={shine} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.55" />
-          <stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id={sheen} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.1" />
-          <stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0" />
-        </linearGradient>
-        <filter id={glow} x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="5" />
-        </filter>
-      </defs>
-
-      <rect width="100" height="100" fill={`url(#${plate})`} />
-      <rect width="100" height="100" fill={`url(#${haze})`} />
-      {/* The sheen on the top half of the glass, as on the app icon. */}
-      <rect width="100" height="100" fill={`url(#${sheen})`} />
-
-      {!compact && (
-        <circle cx="50" cy="50" r="36" fill="none" stroke={`url(#${ring})`} strokeWidth="4" />
+      <rect
+        width="100"
+        height="100"
+        fill={design === "solid" ? "var(--color-accent)" : "var(--color-night)"}
+      />
+      {design === "solid" && <Heart scale={0.9} fill="var(--color-on-accent)" />}
+      {design === "ring" && (
+        <>
+          <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="var(--color-ink)" />
+            <stop offset="1" stopColor="var(--color-ink)" stopOpacity="0.12" />
+          </linearGradient>
+          <circle cx="50" cy="50" r="35" fill="none" stroke={`url(#${id})`} strokeWidth="5" />
+          <Heart scale={0.66} fill="var(--color-accent)" />
+        </>
       )}
-
-      {/* The same heart, scaled about the centre where the ring is gone: 58% of the plate. */}
-      <g transform={compact ? "translate(50 50) scale(1.45) translate(-50 -50)" : undefined}>
-        <path d={HEART} fill="var(--color-accent)" opacity="0.7" filter={`url(#${glow})`} />
-        <path d={HEART} fill="var(--color-accent)" />
-        <path d={HEART} fill={`url(#${shine})`} />
-        <path d={HEART} fill="none" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="0.8" />
-      </g>
+      {design === "wave" && (
+        <>
+          <mask id={id}>
+            <rect width="100" height="100" fill="#fff" />
+            <path
+              d="M10 50C22 28 38 28 50 50S78 72 90 50"
+              fill="none"
+              stroke="#000"
+              strokeWidth="7"
+              strokeLinecap="round"
+            />
+          </mask>
+          <g mask={`url(#${id})`}>
+            <Heart fill="var(--color-accent)" />
+          </g>
+        </>
+      )}
+      {design === "outline" && <Outline scale={0.86} width={8} />}
+      {design === "echoes" && (
+        <>
+          <Outline scale={1.12} width={3.4} opacity={0.22} />
+          <Outline scale={0.8} width={3.6} opacity={0.5} />
+          <Heart scale={0.48} fill="var(--color-accent)" />
+        </>
+      )}
+      {design === "stripes" && (
+        <>
+          <clipPath id={id}>
+            <path d={HEART} />
+          </clipPath>
+          <g clipPath={`url(#${id})`} fill="var(--color-accent)">
+            {/* Fewer, thicker bands when small: the thin ones close up into a blur. */}
+            {(compact ? COMPACT_STRIPES : STRIPES).map(([y, height, opacity]) => (
+              <rect key={y} y={y} width="100" height={height} opacity={opacity} />
+            ))}
+          </g>
+        </>
+      )}
     </svg>
   );
 }
 
 const HEART =
-  "M50 69 C 50 69, 30 57, 30 43.5 C 30 36, 35.5 31, 42 31 C 45.8 31, 48.6 33.2, 50 36.4 C 51.4 33.2, 54.2 31, 58 31 C 64.5 31, 70 36, 70 43.5 C 70 57, 50 69, 50 69 Z";
+  "M50 79C50 79 19 62 19 40.5C19 29.5 27 21.5 37 21.5C43 21.5 47.5 24.7 50 29.8C52.5 24.7 57 21.5 63 21.5C73 21.5 81 29.5 81 40.5C81 62 50 79 50 79Z";
+
+const about = (scale: number) => `translate(50 50) scale(${scale}) translate(-50 -50)`;
+
+function Heart({ scale = 1, fill }: { scale?: number; fill: string }) {
+  return <path d={HEART} fill={fill} transform={about(scale)} />;
+}
+
+/** The width is in the plate's units: divided so scaling the path leaves it as asked. */
+function Outline({ scale, width, opacity }: { scale: number; width: number; opacity?: number }) {
+  return (
+    <path
+      d={HEART}
+      fill="none"
+      stroke="var(--color-accent)"
+      strokeOpacity={opacity}
+      strokeWidth={width / scale}
+      strokeLinejoin="round"
+      transform={about(scale)}
+    />
+  );
+}
+
+/** Each band is its top, its height and its opacity. */
+const STRIPES = [
+  [18, 22, 1],
+  [43, 9, 0.82],
+  [55, 7, 0.62],
+  [65, 5.5, 0.45],
+  [73.5, 8, 0.3],
+] as const;
+
+const COMPACT_STRIPES = [
+  [18, 26, 1],
+  [48, 12, 0.75],
+  [65, 16, 0.45],
+] as const;

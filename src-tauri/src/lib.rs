@@ -2110,6 +2110,17 @@ fn set_crossfade_seconds(seconds: u8) {
     crossfade::set_seconds(u32::from(settings::saved_crossfade_seconds()));
 }
 
+/// The colour the app's ground and glass lean toward, or `None` for neutral.
+#[tauri::command]
+fn tint() -> Option<String> {
+    settings::saved_tint()
+}
+
+#[tauri::command]
+fn set_tint(color: Option<String>) {
+    settings::save_tint(color.as_deref());
+}
+
 /// The accent colour the user picked, or `None` for the one DESIGN.md ships.
 ///
 /// It crosses to the webview as a plain string and nothing else: no token, no
@@ -2246,11 +2257,12 @@ fn set_effect(name: String, value: String) {
 
 /// Everything under Settings → Customisation back to what ships.
 ///
-/// The picture goes first because it is the only part that can fail: if it
-/// stays, nothing has changed, and the panel can say so without half a reset.
+/// The pictures go first because they are the only part that can fail: the
+/// settings are untouched then, and the panel can say so.
 #[tauri::command]
 async fn reset_customisation() -> Result<(), String> {
     background::clear_background_image().await?;
+    background::clear_liked_cover().await?;
     settings::reset_customisation();
     Ok(())
 }
@@ -2553,6 +2565,8 @@ pub fn run() {
             consent_revoke,
             accent,
             set_accent,
+            tint,
+            set_tint,
             library_sort,
             set_library_sort,
             library_organisation,
@@ -2573,6 +2587,9 @@ pub fn run() {
             background::background_image,
             background::set_background_image,
             background::clear_background_image,
+            background::liked_cover,
+            background::set_liked_cover,
+            background::clear_liked_cover,
             background::background_look,
             background::set_background_look,
             previous_session_crashed,

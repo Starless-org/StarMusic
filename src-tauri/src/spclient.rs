@@ -1380,6 +1380,25 @@ pub fn search_tracks(session: &Session, query: &str) -> Result<Vec<Track>, Strin
 // Escribir
 // ---------------------------------------------------------------------------
 
+/// El dueño y el nombre de una playlist, que es todo lo que la prueba de Amigos
+/// mira (`friends/`). El error no se anota entero: la URL lleva el id.
+#[cfg(all(debug_assertions, desktop))]
+pub fn playlist_owner_and_name(
+    session: &Session,
+    playlist_id: &str,
+) -> Result<(String, String), String> {
+    let id = SpotifyId::from_base62(playlist_id).map_err(|_| "bad_id".to_string())?;
+    let owned = session.clone();
+    let body = call(session, async move {
+        owned.spclient().get_playlist(&id).await.map_err(|e| net_code(&e))
+    })?;
+    let message = SelectedListContent::parse_from_bytes(&body).map_err(|_| "bad_response".to_string())?;
+    Ok((
+        message.owner_username().to_owned(),
+        message.attributes.get_or_default().name().to_owned(),
+    ))
+}
+
 /// El reloj del cliente en milisegundos, que es lo que viaja en `timestamp`.
 ///
 /// Se lee una vez y se usa en los dos lugares que lo piden. Dos valores distintos

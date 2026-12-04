@@ -128,6 +128,7 @@ import {
 import { ConsentDialog, consentTitle } from "./ConsentDialog";
 import { DevPanel } from "./DevPanel";
 import { EqualizerPanel } from "./EqualizerPanel";
+import { FriendsSection } from "./FriendsSection";
 import { LikedCoverChoices } from "./LikedCoverChoices";
 import { Select } from "./Select";
 import { SmoothSlider } from "./SmoothSlider";
@@ -2425,6 +2426,7 @@ function Account({ t, account }: { t: Record<StringKey, string>; account: UserAc
         )}
       </Group>
       <Connections t={t} />
+      {import.meta.env.DEV && <FriendsSection t={t} />}
       <div className="mt-5">
         <button
           type="button"
@@ -2444,6 +2446,7 @@ const CONSENT_HINTS: Record<IntegrationId, StringKey> = {
   spotify_plays: "consentSpotifyPlaysHint",
   discord_presence: "consentDiscordPresenceHint",
   connect_device: "consentConnectDeviceHint",
+  friends: "friendsDevHint",
 };
 
 /**
@@ -2496,7 +2499,9 @@ function Connections({ t }: { t: Record<StringKey, string> }) {
       <p className="mt-0.5 mb-2.5 px-1 text-[12px] text-ink-muted">{t.connectionsHint}</p>
       <Group>
         {statuses
-          .filter((status) => status.available)
+          // Friends draws its own section, and its permission is not under a
+          // heading that says nothing goes to Star Music.
+          .filter((status) => status.available && status.id !== "friends")
           .map((status) => (
             <Row
               key={status.id}

@@ -17,6 +17,9 @@ mod consent;
 mod crossfade;
 mod discord;
 mod equalizer;
+// Amigos: sólo en builds de desarrollo hasta la fase 7 (`docs/plans/friends.md`).
+#[cfg(all(debug_assertions, desktop))]
+mod friends;
 mod history;
 mod keycheck;
 mod keyprobe;
@@ -2017,6 +2020,34 @@ fn clear_history() {
     history::clear();
 }
 
+// --- Friends (development builds only) --------------------------------------
+
+/// One command for every Friends action. It takes loose JSON because the type of
+/// the action does not exist in a release build, where this only refuses.
+#[tauri::command]
+async fn friends_action(
+    app: tauri::AppHandle,
+    action: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    #[cfg(all(debug_assertions, desktop))]
+    {
+        let action: friends::Action =
+            serde_json::from_value(action).map_err(|_| "friends_refused".to_string())?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let session = app.state::<SessionState>().ready()?;
+            let view = friends::run(&session, action)?;
+            serde_json::to_value(view).map_err(|_| "friends_refused".to_string())
+        })
+        .await
+        .map_err(|_| "friends_refused".to_string())?
+    }
+    #[cfg(not(all(debug_assertions, desktop)))]
+    {
+        let _ = (app, action);
+        Err("friends_unavailable".to_string())
+    }
+}
+
 // --- Consented integrations (PRODUCT.md) -----------------------------------
 
 /// Which integrations this build has, and which ones the person turned on.
@@ -2567,6 +2598,7 @@ pub fn run() {
             clear_history,
             consent_status,
             consent_grant,
+            friends_action,
             consent_revoke,
             accent,
             set_accent,

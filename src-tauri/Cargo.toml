@@ -127,6 +127,11 @@ librespot-core = { version = "0.8", default-features = false, features = ["nativ
 # The browser login. Desktop only: it opens the browser through the `open`
 # crate, which does not know Android — the phone builds its own (`auth.rs`).
 librespot-oauth = "0.8"
+# Amigos (`friends/`): la llave que firma cada petición y las huellas. `sha2` y
+# `base64` ya estaban en el árbol; `ed25519-dalek` es lo nuevo.
+ed25519-dalek = "2"
+sha2 = "0.11"
+base64 = "0.23"
 reqwest = { version = "0.12", default-features = false, features = ["default-tls"] }
 
 # Android: TLS without OpenSSL, and the pieces of the browser login that

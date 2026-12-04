@@ -917,7 +917,7 @@ fn fail(code: &str, detail: impl std::fmt::Display) -> String {
 }
 
 #[cfg(windows)]
-mod key {
+pub(crate) mod key {
     //! The key in the Windows Credential Manager: encrypted for the user by the
     //! system, outside every file Star Music writes, and gone with `delete`.
 
@@ -945,7 +945,7 @@ mod key {
         delete_at(TARGET)
     }
 
-    fn write_at(name: &str, value: &str) -> Result<(), String> {
+    pub(crate) fn write_at(name: &str, value: &str) -> Result<(), String> {
         let mut target = wide(name);
         let mut blob = value.as_bytes().to_vec();
         let credential = CREDENTIALW {
@@ -961,7 +961,7 @@ mod key {
         unsafe { CredWriteW(&credential, 0) }.map_err(|e| super::fail("soloist_key_store_failed", e))
     }
 
-    fn read_at(name: &str) -> Option<String> {
+    pub(crate) fn read_at(name: &str) -> Option<String> {
         let target = wide(name);
         let mut found: *mut CREDENTIALW = std::ptr::null_mut();
         // SAFETY: `found` is filled by the system and released with `CredFree`.
@@ -978,7 +978,7 @@ mod key {
         }
     }
 
-    fn delete_at(name: &str) {
+    pub(crate) fn delete_at(name: &str) {
         let target = wide(name);
         // SAFETY: a plain call with a buffer that outlives it.
         let _ = unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) };
@@ -986,7 +986,7 @@ mod key {
 }
 
 #[cfg(not(windows))]
-mod key {
+pub(crate) mod key {
     //! Soloist is offered on Windows only for now: there is no credential store
     //! wired here for anything else, and a key in a plain file is not an option.
     pub fn write(_: &str) -> Result<(), String> {
@@ -996,6 +996,13 @@ mod key {
         None
     }
     pub fn delete() {}
+    pub(crate) fn write_at(_: &str, _: &str) -> Result<(), String> {
+        Err("soloist_unsupported".to_string())
+    }
+    pub(crate) fn read_at(_: &str) -> Option<String> {
+        None
+    }
+    pub(crate) fn delete_at(_: &str) {}
 }
 
 #[cfg(windows)]

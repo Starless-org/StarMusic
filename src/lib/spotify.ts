@@ -943,7 +943,7 @@ export async function clearHistory(): Promise<void> {
  * decided in Rust, at the moment it sends; these switches are how the person
  * says yes or no, not the gate itself.
  */
-export type IntegrationId = "spotify_plays" | "discord_presence" | "connect_device";
+export type IntegrationId = "spotify_plays" | "discord_presence" | "connect_device" | "friends";
 
 export type ConsentStatus = {
   id: IntegrationId;

@@ -5,6 +5,7 @@ import {
   List,
   Menu,
   Pause,
+  Pencil,
   Play,
   Search,
   Shuffle,
@@ -28,6 +29,7 @@ import {
   trackArtists,
 } from "../lib/spotify";
 import { LikedCover } from "./LikedCover";
+import { LikedCoverDialog } from "./LikedCoverDialog";
 import { MenuPanel } from "./MenuPanel";
 import { PlaylistDetailsDialog } from "./PlaylistDetailsDialog";
 import { PlaylistMenu } from "./PlaylistMenu";
@@ -338,7 +340,11 @@ export function PlaylistScreen({
           transition={SPRING}
           className="flex flex-col gap-6 pb-6 sm:flex-row sm:items-end sm:gap-7"
         >
-          {playlist ? <PlaylistArtwork playlist={playlist} tracks={tracks} /> : <LikedArtwork />}
+          {playlist ? (
+            <PlaylistArtwork playlist={playlist} tracks={tracks} />
+          ) : (
+            <LikedArtwork t={t} />
+          )}
 
           <div className="min-w-0 flex-1">
             {/*
@@ -573,16 +579,25 @@ export function PlaylistScreen({
 }
 
 /**
- * Liked Songs' face: `LikedCover`, at the playlist's size.
- *
- * The same drawing the rail already shows for it. Spotify sends no cover for
- * Liked Songs, and a mosaic of its first four songs would make it look like one
- * more playlist — which is the one thing the rail took care that it is not.
+ * Liked Songs' face: `LikedCover`, at the playlist's size, and the place to
+ * change it — the artwork is what the person wants different, so it is the button.
  */
-function LikedArtwork() {
+function LikedArtwork({ t }: { t: Record<StringKey, string> }) {
+  const [choosing, setChoosing] = useState(false);
+
   return (
-    <span className="size-[180px] shrink-0 overflow-hidden rounded-[14px] shadow-lg lg:size-[232px]">
+    <span className="relative size-[180px] shrink-0 overflow-hidden rounded-[14px] shadow-lg lg:size-[232px]">
       <LikedCover />
+      <button
+        type="button"
+        onClick={() => setChoosing(true)}
+        aria-label={t.likedCoverChange}
+        title={t.likedCoverChange}
+        className="absolute inset-0 grid place-items-center bg-black/55 text-[#fff] opacity-0 transition-opacity duration-200 hover:opacity-100 focus-visible:opacity-100"
+      >
+        <Pencil className="size-8" strokeWidth={1.75} />
+      </button>
+      <LikedCoverDialog t={t} open={choosing} onClose={() => setChoosing(false)} />
     </span>
   );
 }

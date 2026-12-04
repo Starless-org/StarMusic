@@ -206,6 +206,32 @@
   color-scheme: light;
 }
 
+/*
+ * The person's own colour for the app (Settings → Customisation). `lib/tint.ts`
+ * writes both sets on `:root` and these choose by theme, so a theme change needs
+ * nothing from JavaScript.
+ */
+:root[data-tint] {
+  --color-ground: var(--tint-d-ground);
+  --color-night: var(--tint-d-night);
+  --color-eclipse: var(--tint-d-eclipse);
+  --glass-rgb: var(--tint-d-glass);
+  --line-rgb: var(--tint-d-line);
+  --bloom-a: var(--tint-d-bloom-a);
+  --bloom-b: var(--tint-d-bloom-b);
+}
+
+/* The lines stay Night on light: they are the ink there, and ink stays neutral. */
+:root[data-tint][data-theme="light"] {
+  --color-ground: var(--tint-l-ground);
+  --color-night: var(--tint-l-night);
+  --color-eclipse: var(--tint-l-eclipse);
+  --glass-rgb: var(--tint-l-glass);
+  --line-rgb: 21 21 27;
+  --bloom-a: var(--tint-l-bloom-a);
+  --bloom-b: var(--tint-l-bloom-b);
+}
+
 /* The noise tile is white on black; on Bone it has to be dark to be seen. */
 :root[data-theme="light"] .grain {
   filter: invert(1);

@@ -32,6 +32,12 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ## [Sin publicar]
 
+### New / Nuevo
+
+- **Puedes elegir el color de la app.** En Ajustes → Personalización, "Color de la app" tiñe el fondo, el vidrio y la luz de atrás con el tono que quieras. El texto se sigue leyendo igual con cualquiera, y "Neutro" vuelve al de siempre. / **You can choose the app's colour.** In Settings → Customisation, "App colour" tints the background, the glass and the light behind it with any hue. Text stays just as readable with any of them, and "Neutral" brings back the usual one.
+
+- **La portada de Me gusta es tuya.** Pulsa la portada de la lista, o ve a Ajustes, y elige uno de seis diseños o una foto tuya. La que viene es un corazón sólido sobre el color principal. Se guarda en este equipo y no cambia nada en tu cuenta. / **The Liked Songs cover is yours.** Press the list's artwork, or go to Settings, and pick one of six designs or a photo of yours. The default is a solid heart on the main colour. It is saved on this computer and changes nothing on your account.
+
 ## [0.8.0] - 2026-12-03
 
 ### New / Nuevo

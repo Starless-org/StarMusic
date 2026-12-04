@@ -45,15 +45,18 @@ import {
   type AudioQuality,
   accentColor,
   applyAccentColor,
+  applyAppTint,
   applyBackgroundLook,
   applyEffects,
   applySurfaceOpacity,
   applyTheme,
+  appTint,
   audioQuality,
   BACKGROUND_DEFAULT,
   BACKGROUND_DIM_MAX,
   type ConsentStatus,
   CROSSFADE_MAX,
+  chooseLikedDesign,
   clearBackground,
   clearHistory,
   closeToTray,
@@ -80,6 +83,7 @@ import {
   saveBackgroundLook,
   theme as savedTheme,
   setAccentColor,
+  setAppTint,
   setAudioQuality,
   setCloseToTray,
   setCrossfadeSeconds,
@@ -96,6 +100,7 @@ import {
   type Account as UserAccount,
   useBackground,
   useEffectsSettings,
+  useLikedCover,
 } from "../lib/spotify";
 import {
   checkForUpdate,
@@ -123,6 +128,7 @@ import {
 import { ConsentDialog, consentTitle } from "./ConsentDialog";
 import { DevPanel } from "./DevPanel";
 import { EqualizerPanel } from "./EqualizerPanel";
+import { LikedCoverChoices } from "./LikedCoverChoices";
 import { Select } from "./Select";
 import { SmoothSlider } from "./SmoothSlider";
 import { Toggle } from "./Toggle";
@@ -161,6 +167,12 @@ type SoloistSettings = {
  * shipped chrome comes first and is also how the section gets its default back.
  */
 const ACCENT_PRESETS = ["#ff5a36", "#7c6cff", "#3dd6c4", "#f5b83d", "#c4c1c8", "#ff8fb1"];
+
+/**
+ * The colours offered for the app itself. Only their hue is read (`lib/tint.ts`),
+ * so each one is picked to look like what it will do.
+ */
+const TINT_PRESETS = ["#7c6cff", "#4c8dff", "#3dd6c4", "#6fcf5a", "#f5b83d", "#ff5a36", "#ff6fa8"];
 
 /**
  * How long the hand has to be still before a look is written to disk: the pause
@@ -1490,6 +1502,7 @@ function Prerelease({ t }: { t: Record<StringKey, string> }) {
 function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart }) {
   const [opacity, setOpacity] = useState<number | null>(null);
   const [accent, setAccent] = useState<string | null>(null);
+  const [tint, setTint] = useState<string | null>(null);
   const opacityCommit = useLiveCommit<number>(applySurfaceOpacity, (value) => {
     void setSurfaceOpacity(value).catch(() => {});
   });
@@ -1568,6 +1581,7 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
       .then(() => {
         setOpacity(SURFACE_OPACITY_DEFAULT);
         setAccent(null);
+        setTint(null);
         setThemeChoice("dark");
         setResets((count) => count + 1);
       })
@@ -1592,6 +1606,24 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
     };
   }, []);
 
+  useEffect(() => {
+    let alive = true;
+    void appTint()
+      .then((value) => {
+        if (alive) setTint(value);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const changeTint = (value: string | null) => {
+    setTint(value);
+    applyAppTint(value);
+    void setAppTint(value).catch(() => {});
+  };
+
   const changeAccent = (value: string) => {
     setAccent(value);
     applyAccentColor(value);
@@ -1601,7 +1633,6 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
   // The ring around the pencil answers "which one is mine?" for a colour that is
   // not one of the six. Without it, picking a custom colour de-selects all six and
   // marks nothing, and the row looks like it forgot what it is showing.
-  const isCustom = accent !== null && !ACCENT_PRESETS.includes(accent);
 
   const effect = useEffectsSettings();
   const changeEffect = <K extends EffectName>(name: K, value: Effects[K]) => {
@@ -1750,6 +1781,24 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
           </Row>
         </Group>
 
+        <Group>
+          <Row
+            label={t.appTint}
+            hint={t.appTintHint}
+            compare
+            onReset={tint !== null ? () => changeTint(null) : undefined}
+          >
+            <ColorSwatches
+              value={tint}
+              presets={TINT_PRESETS}
+              none={{ label: t.appTintNone, color: "#15151b", pick: () => changeTint(null) }}
+              onPick={changeTint}
+              customLabel={t.accentColorCustom}
+            />
+          </Row>
+          <LikedCoverRow t={t} />
+        </Group>
+
         {/*
           The accent is the one colour the user owns outright. It reaches the Inicio
           button, the mark beside the selected playlist, the play buttons and every
@@ -1772,59 +1821,12 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
                 : undefined
             }
           >
-            {/* The swatches are tight on purpose: seven of them plus the wheel
-                have to fit next to the label in a card that is half a screen
-                wide, and a row that wraps leaves the card looking empty. */}
-            <span className="flex items-center gap-1">
-              {ACCENT_PRESETS.map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() => changeAccent(hex)}
-                  aria-label={hex}
-                  aria-pressed={(accent ?? ACCENT_DEFAULT) === hex}
-                  style={{ backgroundColor: hex }}
-                  className={`size-7 rounded-pill border-2 transition-transform duration-150 hover:scale-105 ${
-                    (accent ?? ACCENT_DEFAULT) === hex ? "border-ink" : "border-white/14"
-                  }`}
-                />
-              ))}
-              <span className="relative ml-1 size-7 shrink-0">
-                <input
-                  type="color"
-                  value={accent ?? ACCENT_DEFAULT}
-                  onChange={(e) => changeAccent(e.target.value)}
-                  aria-label={t.accentColorCustom}
-                  className="absolute inset-0 size-full cursor-pointer opacity-0"
-                />
-                {/* The native control is the invisible one. What shows is this: a
-                  wheel of colours with a pencil on it, because a lone colour
-                  swatch next to six swatches reads as a seventh colour, and a
-                  rounded rectangle reads as a button that is broken. */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-pill"
-                  style={{
-                    background:
-                      "conic-gradient(#ff5a36, #ffb020, #3ddc97, #4cc9f0, #7aa2ff, #c08bff, #ff8fb1, #ff5a36)",
-                  }}
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-pill bg-black/45"
-                />
-                <Pencil
-                  className="pointer-events-none absolute inset-0 m-auto size-3.5 text-[#fff]"
-                  strokeWidth={2}
-                />
-                {isCustom && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -inset-[3px] rounded-pill border-2 border-ink"
-                  />
-                )}
-              </span>
-            </span>
+            <ColorSwatches
+              value={accent ?? ACCENT_DEFAULT}
+              presets={ACCENT_PRESETS}
+              onPick={changeAccent}
+              customLabel={t.accentColorCustom}
+            />
           </Row>
           {/*
             The play button sits under the accent because two of its four dresses
@@ -2035,6 +2037,113 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
         </div>
       </div>
     </CompareContext.Provider>
+  );
+}
+
+/**
+ * A row of colours and the free picker, shared by the app's colour and the
+ * accent. `none` is the extra first swatch for a setting that can be off.
+ */
+function ColorSwatches({
+  value,
+  presets,
+  none,
+  onPick,
+  customLabel,
+}: {
+  value: string | null;
+  presets: readonly string[];
+  none?: { label: string; color: string; pick: () => void };
+  onPick: (color: string) => void;
+  customLabel: string;
+}) {
+  const isCustom = value !== null && !presets.includes(value);
+  const swatch = (selected: boolean) =>
+    `size-7 rounded-pill border-2 transition-transform duration-150 hover:scale-105 ${
+      selected ? "border-ink" : "border-white/14"
+    }`;
+  return (
+    // The swatches are tight on purpose: all of them plus the wheel have to fit
+    // next to the label in a card that is half a screen wide. Wider than that,
+    // they wrap instead of pushing the card.
+    <span className="flex flex-wrap items-center justify-end gap-1">
+      {none && (
+        <button
+          type="button"
+          onClick={none.pick}
+          aria-label={none.label}
+          title={none.label}
+          aria-pressed={value === null}
+          style={{ backgroundColor: none.color }}
+          className={swatch(value === null)}
+        />
+      )}
+      {presets.map((hex) => (
+        <button
+          key={hex}
+          type="button"
+          onClick={() => onPick(hex)}
+          aria-label={hex}
+          aria-pressed={value === hex}
+          style={{ backgroundColor: hex }}
+          className={swatch(value === hex)}
+        />
+      ))}
+      <span className="relative ml-1 size-7 shrink-0">
+        <input
+          type="color"
+          value={value ?? presets[0]}
+          onChange={(e) => onPick(e.target.value)}
+          aria-label={customLabel}
+          className="absolute inset-0 size-full cursor-pointer opacity-0"
+        />
+        {/* The native control is the invisible one. What shows is this: a
+          wheel of colours with a pencil on it, because a lone colour swatch
+          next to six swatches reads as a seventh colour, and a rounded
+          rectangle reads as a button that is broken. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-pill"
+          style={{
+            background:
+              "conic-gradient(#ff5a36, #ffb020, #3ddc97, #4cc9f0, #7aa2ff, #c08bff, #ff8fb1, #ff5a36)",
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-pill bg-black/45"
+        />
+        <Pencil
+          className="pointer-events-none absolute inset-0 m-auto size-3.5 text-[#fff]"
+          strokeWidth={2}
+        />
+        {isCustom && (
+          <span
+            aria-hidden="true"
+            className="absolute -inset-[3px] rounded-pill border-2 border-ink"
+          />
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** The cover of Liked Songs: the app's designs and the person's own photo. */
+function LikedCoverRow({ t }: { t: Record<StringKey, string> }) {
+  const photo = useLikedCover();
+  const { liked } = useEffectsSettings();
+  const changed = photo !== null || liked !== EFFECTS_DEFAULT.liked;
+
+  return (
+    <Row
+      label={t.likedCover}
+      hint={t.likedCoverHint}
+      onReset={
+        changed ? () => void chooseLikedDesign(EFFECTS_DEFAULT.liked).catch(() => {}) : undefined
+      }
+    >
+      <LikedCoverChoices t={t} />
+    </Row>
   );
 }
 

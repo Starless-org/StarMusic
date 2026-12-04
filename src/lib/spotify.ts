@@ -10,6 +10,7 @@ import {
   type PlaylistPreference,
   pinnedIds,
 } from "./libraryOrganisationModel";
+import { TINT_VARIABLE_NAMES, tintVariables } from "./tint";
 import type { UiPreferences } from "./uiPreferencesModel";
 
 export async function libraryOrganisation(account: string): Promise<LibraryOrganisation> {
@@ -1111,6 +1112,7 @@ export const EFFECTS = {
   cover: ["off", "lyrics", "always"],
   coverSide: ["left", "right"],
   play: ["bone", "accent", "cover", "glass"],
+  liked: ["solid", "ring", "wave", "outline", "echoes", "stripes"],
 } as const;
 
 export type EffectName = keyof typeof EFFECTS;
@@ -1128,6 +1130,7 @@ export const EFFECTS_DEFAULT: Effects = {
   cover: "off",
   coverSide: "left",
   play: "bone",
+  liked: "solid",
 };
 
 /**
@@ -1442,7 +1445,99 @@ export async function setAccentColor(color: string): Promise<void> {
 }
 
 /**
- * Everything under Settings → Customisation back to what ships, the picture too.
+ * The colour the app leans toward, as `#rrggbb`, or `null` for the neutral
+ * night. The same path as the accent, localStorage included.
+ */
+const TINT_KEY = "star-music:tint";
+
+export async function appTint(): Promise<string | null> {
+  if (!hasBackend()) {
+    const raw = window.localStorage.getItem(TINT_KEY);
+    return raw !== null && isHexColor(raw) ? raw.toLowerCase() : null;
+  }
+  return invoke<string | null>("tint");
+}
+
+export async function setAppTint(color: string | null): Promise<void> {
+  if (color !== null && !isHexColor(color)) return;
+  const value = color?.toLowerCase() ?? null;
+  if (!hasBackend()) {
+    if (value === null) window.localStorage.removeItem(TINT_KEY);
+    else window.localStorage.setItem(TINT_KEY, value);
+    return;
+  }
+  return invoke<void>("set_tint", { color: value });
+}
+
+export function applyAppTint(color: string | null): void {
+  const root = document.documentElement;
+  const valid = color !== null && isHexColor(color);
+  if (valid) {
+    for (const [name, value] of Object.entries(tintVariables(color))) {
+      root.style.setProperty(name, value);
+    }
+  } else {
+    for (const name of TINT_VARIABLE_NAMES) root.style.removeProperty(name);
+  }
+  root.toggleAttribute("data-tint", valid);
+}
+
+/**
+ * The person's own cover for Liked Songs, as an object URL, or `null` for the
+ * app's mark. A store because that cover is drawn in the rail, Home, the phone's
+ * library and the playlist screen, all at once.
+ */
+let currentLikedCover: string | null = null;
+const likedCoverListeners = new Set<() => void>();
+
+function setLikedCoverState(url: string | null): void {
+  if (currentLikedCover && currentLikedCover !== url) URL.revokeObjectURL(currentLikedCover);
+  currentLikedCover = url;
+  for (const listener of likedCoverListeners) listener();
+}
+
+export function useLikedCover(): string | null {
+  return useSyncExternalStore(
+    (listener) => {
+      likedCoverListeners.add(listener);
+      return () => likedCoverListeners.delete(listener);
+    },
+    () => currentLikedCover,
+  );
+}
+
+export async function loadLikedCover(): Promise<void> {
+  if (!hasBackend()) return;
+  const bytes = await invoke<ArrayBuffer>("liked_cover");
+  setLikedCoverState(bytes.byteLength > 0 ? URL.createObjectURL(new Blob([bytes])) : null);
+}
+
+export async function pickLikedCover(file: File): Promise<void> {
+  if (file.size > BACKGROUND_MAX_BYTES) throw "image_too_large";
+  if (hasBackend()) {
+    await invoke<void>("set_liked_cover", new Uint8Array(await file.arrayBuffer()));
+  }
+  setLikedCoverState(URL.createObjectURL(file));
+}
+
+export async function clearLikedCover(): Promise<void> {
+  if (hasBackend()) await invoke<void>("clear_liked_cover");
+  setLikedCoverState(null);
+}
+
+/**
+ * Wear one of the app's designs on Liked Songs. A photo covers every design, so
+ * choosing one drops the app's copy of it; the file the person picked it from is
+ * untouched.
+ */
+export async function chooseLikedDesign(design: Effects["liked"]): Promise<void> {
+  if (currentLikedCover) await clearLikedCover();
+  applyEffects({ ...currentEffects, liked: design });
+  await setEffect("liked", design);
+}
+
+/**
+ * Everything under Settings → Customisation back to what ships, the pictures too.
  *
  * **One command and not one call per setting.** Each save reads and rewrites
  * `settings.json`, so a row of them can overwrite each other; and it is the backend
@@ -1455,8 +1550,11 @@ export async function resetCustomisation(): Promise<void> {
   } else {
     window.localStorage.removeItem(EFFECTS_KEY);
     window.localStorage.removeItem(ACCENT_KEY);
+    window.localStorage.removeItem(TINT_KEY);
   }
   applyTheme("dark");
+  applyAppTint(null);
+  setLikedCoverState(null);
   applyAccentColor(null);
   applySurfaceOpacity(SURFACE_OPACITY_DEFAULT);
   applyEffects(EFFECTS_DEFAULT);

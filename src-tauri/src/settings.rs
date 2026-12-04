@@ -77,6 +77,12 @@ pub struct Settings {
     #[serde(default)]
     pub accent: Option<String>,
 
+    /// The colour the ground and the glass lean toward, as `#rrggbb`, or `None`
+    /// for the neutral night. Only its hue is used: the frontend keeps each
+    /// surface's own lightness (`lib/tint.ts`), so no pick can cost contrast.
+    #[serde(default)]
+    pub tint: Option<String>,
+
     /// How the library is ordered, as one of [`LIBRARY_SORTS`].
     ///
     /// A string rather than an enum because this file outlives any build: a value a
@@ -152,6 +158,7 @@ pub struct Settings {
 fn clear_customisation(settings: &mut Settings) {
     settings.theme = None;
     settings.accent = None;
+    settings.tint = None;
     settings.surface_opacity = None;
     settings.effects.clear();
     settings.background_dim = None;
@@ -361,6 +368,26 @@ pub fn saved_accent() -> Option<String> {
     is_hex_color(&accent).then(|| accent.to_ascii_lowercase())
 }
 
+/// Remember the app's tint, or forget it with `None`. Same gate as the accent:
+/// the value ends up in the page.
+pub fn save_tint(color: Option<&str>) {
+    if color.is_some_and(|color| !is_hex_color(color)) {
+        log::warn!("tono ignorado, no es #rrggbb: {}", color.unwrap_or_default());
+        return;
+    }
+    let color = color.map(str::to_ascii_lowercase);
+    if load().tint == color {
+        return;
+    }
+    update(|settings| settings.tint = color);
+}
+
+/// The chosen tint, or `None` for the neutral night.
+pub fn saved_tint() -> Option<String> {
+    let tint = load().tint?;
+    is_hex_color(&tint).then(|| tint.to_ascii_lowercase())
+}
+
 fn is_hex_color(value: &str) -> bool {
     let Some(hex) = value.strip_prefix('#') else {
         return false;
@@ -505,10 +532,13 @@ pub fn saved_theme() -> &'static str {
 /// the lyrics, or always — and `coverSide` is which side of the lyrics the
 /// sharp cover sits on. Same look, so the same map.
 ///
+/// `liked` is which of the app's marks Liked Songs wears while the person has
+/// not given it a photo (`background.rs`).
+///
 /// `play` is how the bar's play button is dressed: bone, the accent, the
 /// playing cover's colour, or glass with the accent glowing under it. A look
 /// with a closed list of values, which is exactly what this gate is for.
-pub const EFFECTS: [(&str, &[&str]); 9] = [
+pub const EFFECTS: [(&str, &[&str]); 10] = [
     ("glow", &["on", "off"]),
     ("beat", &["strong", "soft", "off"]),
     ("bloom", &["normal", "soft", "off"]),
@@ -518,6 +548,7 @@ pub const EFFECTS: [(&str, &[&str]); 9] = [
     ("cover", &["off", "lyrics", "always"]),
     ("coverSide", &["left", "right"]),
     ("play", &["bone", "accent", "cover", "glass"]),
+    ("liked", &["solid", "ring", "wave", "outline", "echoes", "stripes"]),
 ];
 
 /// Remember one effect. Same gate as `save_library_sort`: an unknown name or
@@ -734,6 +765,7 @@ mod tests {
         let mut settings = Settings {
             theme: Some("light".into()),
             accent: Some("#112233".into()),
+            tint: Some("#445566".into()),
             surface_opacity: Some(80),
             background_dim: Some(10),
             background_blur: Some(90),
@@ -748,6 +780,7 @@ mod tests {
 
         assert!(settings.theme.is_none());
         assert!(settings.accent.is_none());
+        assert!(settings.tint.is_none());
         assert!(settings.surface_opacity.is_none());
         assert!(settings.effects.is_empty());
         assert!(settings.background_dim.is_none());

@@ -60,9 +60,11 @@ import {
   accentColor,
   addToPlaylist,
   applyAccentColor,
+  applyAppTint,
   applyEffects,
   applySurfaceOpacity,
   applyTheme,
+  appTint,
   audioKeysRefused,
   createPlaylist as createPlaylistCall,
   DEFAULT_TRACK_LIST_PREFS,
@@ -89,6 +91,7 @@ import {
   libraryView,
   listCount,
   loadBackground,
+  loadLikedCover,
   MIN_LISTENED_MS,
   mediaSession,
   onAudioKeys,
@@ -785,6 +788,10 @@ export default function App() {
   // The picture behind the glass, same moment and same reason as the effects.
   useEffect(() => {
     void loadBackground().catch(() => {});
+    void loadLikedCover().catch(() => {});
+    void appTint()
+      .then(applyAppTint)
+      .catch(() => {});
   }, []);
 
   // The effects, at startup for the same reason: the bloom is the first thing

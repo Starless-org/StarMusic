@@ -25,6 +25,7 @@ bun run version      # los tres manifiestos tienen que coincidir
 bun run logo         # regenera el ícono y public/star-music.svg
 bun run logo:invert  # el mismo ícono con los colores invertidos, a icons-dev/
 bun run hooks:install  # una vez por clon: star init hooks
+bun run target:size  # cuánto ocupa src-tauri/target; target:gc lo limpia
 
 cd src-tauri
 cargo check
@@ -43,6 +44,14 @@ typecheck`, `bun run version`) no cuentan: corren en segundos y son la puerta de
 calidad de cada cambio. La `pubkey` que hace falta para `app:build` es la
 prueba de que esto se cumple: una build de release **no se puede** hacer sin esa
 clave, y esa clave hay que pedirla.
+
+**`src-tauri/target` tiene tope.** Cargo no borra artefactos viejos y llegó a
+150 GB. `bun run app` y `app:build` corren antes `scripts/target-gc.ts`, que
+borra primero lo barato (caché incremental vieja, instaladores salvo dos) y sólo
+al pasar 25 GB (`STAR_MUSIC_TARGET_MAX_GB`) toca perfiles enteros. El debug info
+del perfil `dev` está recortado en `Cargo.toml` por lo mismo. Un script nuevo
+que compile lleva la limpieza adelante. Los detalles, en el
+[README](README.md#el-espacio-de-las-compilaciones).
 
 **`bun run app` lleva `--config src-tauri/tauri.dev.conf.json`**, que sólo cambia
 `bundle.icon` para usar `icons-dev/`. El ícono de desarrollo es el mismo dibujo en

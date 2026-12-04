@@ -143,6 +143,8 @@ instalaciones que ya tienen la pública vieja.
 | `bun run app` | Levanta la app completa con Tauri (lo normal para desarrollar) |
 | `bun run dev` | Sólo el frontend en Vite, sin Tauri. No hay audio |
 | `bun run app:build` | Instala y compila los instaladores |
+| `bun run target:size` | Cuánto ocupa `src-tauri/target` y qué se borraría, sin borrar |
+| `bun run target:gc` | La limpieza que `app` y `app:build` corren solas |
 | `bun run lint` | Biome: lint y formato en modo lectura |
 | `bun run lint:fix` | Lo mismo, escribiendo las correcciones |
 | `bun run typecheck` | `tsc --noEmit` |
@@ -154,6 +156,18 @@ instalaciones que ya tienen la pública vieja.
 La versión vive en cuatro manifiestos (`package.json`, `tauri.conf.json`,
 `Cargo.toml` y `Cargo.lock`) y la mueve [star](https://github.com/Starless-org/Star)
 en los cuatro a la vez. Un PR que la cambie en un solo archivo se ve en el CI.
+
+### El espacio de las compilaciones
+
+Cargo guarda lo que compila para reutilizarlo y no borra lo que dejó de servir,
+así que `src-tauri/target` sólo crece. `bun run app` y `bun run app:build` lo
+limpian antes de compilar: siempre, la caché incremental sin uso hace 7 días y
+los instaladores salvo los dos últimos; si pasa el tope (25 GB, se cambia con la
+variable `STAR_MUSIC_TARGET_MAX_GB`), el resto de la caché incremental, luego los
+otros perfiles y, sólo si no alcanza, el que se va a compilar. El tope se mira
+antes de compilar, así que una sesión larga puede pasarlo hasta el próximo
+arranque. `cargo` llamado a mano no limpia nada: para eso está `bun run
+target:gc`. Cada worktree tiene su propio `target` y su propio tope.
 
 ### Estructura
 
@@ -344,6 +358,8 @@ already trusts the old public half unable to update.
 | `bun run app` | Runs the full app under Tauri (the normal way to develop) |
 | `bun run dev` | Frontend only under Vite, no Tauri. No audio |
 | `bun run app:build` | Builds and bundles the installers |
+| `bun run target:size` | The size of `src-tauri/target` and what would go, deleting nothing |
+| `bun run target:gc` | The cleanup `app` and `app:build` run on their own |
 | `bun run lint` | Biome: lint and format, read-only |
 | `bun run lint:fix` | Same, writing the fixes |
 | `bun run typecheck` | `tsc --noEmit` |
@@ -356,6 +372,18 @@ The version lives in four manifests (`package.json`, `tauri.conf.json`,
 `Cargo.toml` and `Cargo.lock`) and [star](https://github.com/Starless-org/Star)
 moves all four at once. A PR that bumps one file and forgets the others shows
 up in CI.
+
+### Build disk space
+
+Cargo keeps what it compiles so it can reuse it and never removes what stopped
+being useful, so `src-tauri/target` only grows. `bun run app` and `bun run
+app:build` clean it before building: always, incremental caches unused for 7 days
+and all but the two newest installers; over the cap (25 GB, set with
+`STAR_MUSIC_TARGET_MAX_GB`), the rest of the incremental cache, then the other
+profiles and, only if that is not enough, the one about to be built. The cap is
+checked before building, so a long session can pass it until the next start.
+Calling `cargo` by hand cleans nothing: that is what `bun run target:gc` is for.
+Each worktree has its own `target` and its own cap.
 
 ### Layout
 

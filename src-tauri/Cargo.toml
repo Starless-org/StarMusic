@@ -167,6 +167,18 @@ url = "2"
 [patch.crates-io]
 librespot-core = { path = "vendor/librespot-core" }
 
+# Debug info is a large part of what a debug build leaves on disk, and Cargo
+# never removes old copies of it (see `scripts/target-gc.ts`). Line tables are
+# what a backtrace needs to name a file and a line; inspecting variables in a
+# debugger is what is given up. For a session with a debugger, set
+# `CARGO_PROFILE_DEV_DEBUG=full`.
+[profile.dev]
+debug = "line-tables-only"
+
+# The dependencies, the vendored librespot included, are not stepped through.
+[profile.dev.package."*"]
+debug = false
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

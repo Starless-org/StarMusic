@@ -9,6 +9,16 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+export type Friend = {
+  account: string;
+  username: string;
+  /** Still waiting for the other person to confirm. */
+  waiting: boolean;
+  /** Their place in the sky, given once (`lib/constellation.ts`). */
+  seat: number;
+  pinned: boolean;
+};
+
 export type FriendsView = {
   enabled: boolean;
   setUp: boolean;
@@ -17,7 +27,7 @@ export type FriendsView = {
   /** Requests and friendships whose proof has not passed. No names on purpose. */
   unverified: number;
   outgoing: string[];
-  friends: { account: string; username: string; waiting: boolean }[];
+  friends: Friend[];
   blocked: string[];
   export: string | null;
 };
@@ -27,7 +37,8 @@ export type FriendsAction =
   | { kind: "add"; who: string }
   | { kind: "cancel" | "block" | "unblock"; username: string }
   | { kind: "accept" | "reject"; id: string }
-  | { kind: "remove"; account: string };
+  | { kind: "remove"; account: string }
+  | { kind: "pin"; account: string; on: boolean };
 
 export function friends(action: FriendsAction): Promise<FriendsView> {
   return invoke<FriendsView>("friends_action", { action });

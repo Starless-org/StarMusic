@@ -301,6 +301,22 @@ Decisiones nuevas, a revisar:
 - Pendiente: avisar a los amigos de una llave nueva y retirar la anterior. El
   servicio no puede decidirlo solo, porque no sabe quién es dueño de un nombre.
 
+## Fase 3: primera parte, la constelación (4/12/2026)
+
+- **Amigos tiene su lugar**, sólo en builds de desarrollo y sólo en el
+  escritorio: un botón junto a Biblioteca. Sin permiso muestra tu estrella sola y
+  «Activar Amigos».
+- Cielo y lista, solicitudes recibidas, agregar, quitar, bloquear y **fijar hasta
+  6**. Fijados y lugar de cada estrella se guardan en este equipo, por cuenta.
+- Lo poco usado (enviadas, bloqueados, exportar, borrar y apagar) sigue en
+  Ajustes › Cuenta.
+- **Mirado en un navegador con datos inventados** (vacío, 8 y 50 amigos, tema
+  claro, 900×600), no dentro de la app ni contra el servicio.
+- **Falta la actividad**, que es lo que cierra la fase: sesiones cifradas con
+  `vodozemac`, entrega por el servicio, ocultarse, y que ocultar y revocar corten
+  de inmediato. Hasta entonces nadie brilla.
+- La Fase 2 sigue sin las pruebas con dos cuentas.
+
 ## Lo que queda abierto
 
 El 4/12/2026 el dueño avisó que **no tiene una segunda cuenta**. La prueba entre

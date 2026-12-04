@@ -1193,3 +1193,113 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 160px 160px;
 }
+
+/*
+ * The Friends sky (DESIGN.md). A star is a point of light with four rays; the
+ * button is bigger than the light so it can be aimed at. Brightness is state,
+ * never a loop, and the ink makes it a star chart on the light theme by itself.
+ */
+.star {
+  --core: 7px;
+  --ray: 20px;
+  --halo: 0;
+  display: block;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  transition: transform 200ms var(--ease-glass);
+}
+.star-core,
+.star-rays,
+.star-halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.star-core {
+  width: var(--core);
+  height: var(--core);
+  border-radius: 50%;
+  background: var(--color-ink);
+  opacity: 0.55;
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--color-ink) 35%, transparent);
+}
+.star-rays {
+  width: var(--ray);
+  height: var(--ray);
+  background: var(--color-ink);
+  opacity: 0.35;
+  clip-path: polygon(50% 0, 54% 44%, 100% 50%, 54% 56%, 50% 100%, 46% 56%, 0 50%, 46% 44%);
+}
+.star-halo {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  opacity: var(--halo);
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-ink) 30%, transparent),
+    color-mix(in srgb, var(--color-accent) 16%, transparent) 45%,
+    transparent
+  );
+}
+.star-name {
+  position: absolute;
+  top: calc(50% + 15px);
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  pointer-events: none;
+  text-shadow: 0 0 6px var(--color-ground);
+}
+.star[data-pinned] {
+  --core: 11px;
+  --ray: 34px;
+}
+.star[data-pinned] .star-core {
+  opacity: 0.85;
+}
+.star[data-pinned] .star-name {
+  top: calc(50% + 24px);
+}
+.star[data-faint] .star-name {
+  opacity: 0;
+}
+.star[data-faint]:is(:hover, :focus-visible, [aria-expanded="true"]) .star-name {
+  opacity: 1;
+}
+button.star:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  transform: scale(1.25);
+}
+.star-me {
+  --core: 18px;
+  --ray: 76px;
+  --halo: 0.8;
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+}
+.star-me .star-core {
+  opacity: 1;
+  box-shadow: 0 0 16px 6px color-mix(in srgb, var(--color-ink) 55%, transparent);
+}
+.star-me .star-rays {
+  opacity: 0.85;
+}
+.star-me .star-name {
+  top: calc(50% + 34px);
+  color: var(--color-ink);
+}
+.star-line {
+  stroke: color-mix(in srgb, var(--color-ink) 28%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
+}

@@ -37,6 +37,8 @@ pub enum Action {
     Remove { account: String },
     Block { username: String },
     Unblock { username: String },
+    /// Fijar o soltar a un amigo. Es de este equipo: no sale nada.
+    Pin { account: String, on: bool },
     Export,
     DeleteAccount,
 }
@@ -69,6 +71,9 @@ pub struct Friend {
     username: String,
     /// `true` mientras falta que la otra persona confirme.
     waiting: bool,
+    /// Su lugar en el cielo. Se asigna una vez: la estrella no se muda.
+    seat: u32,
+    pinned: bool,
 }
 
 /// Una cuenta tal como la cuenta el servicio: nada de esto está comprobado.
@@ -115,6 +120,49 @@ struct Local {
     registered: bool,
     /// Las llaves ya comprobadas: id de cuenta → llave pública y usuario.
     pinned: BTreeMap<String, (String, String)>,
+    /// El lugar de cada amigo en el cielo.
+    #[serde(default)]
+    seats: BTreeMap<String, u32>,
+    /// Los fijados, en el orden en que forman la constelación. No es `pinned`:
+    /// aquello son llaves, esto es una preferencia de la persona.
+    #[serde(default)]
+    close: Vec<String>,
+}
+
+/// Cuántos amigos pueden formar la constelación.
+const CLOSE_LIMIT: usize = 6;
+
+impl Local {
+    /// El lugar que ya tenía, o el primero libre.
+    fn seat(&mut self, account: &str) -> u32 {
+        if let Some(seat) = self.seats.get(account) {
+            return *seat;
+        }
+        let seat = (0..)
+            .find(|seat| !self.seats.values().any(|taken| taken == seat))
+            .unwrap_or(0);
+        self.seats.insert(account.to_string(), seat);
+        seat
+    }
+
+    fn pin(&mut self, account: &str, on: bool) -> Result<(), String> {
+        let already = self.close.iter().any(|held| held == account);
+        if !on {
+            self.close.retain(|held| held != account);
+        } else if !already {
+            if self.close.len() >= CLOSE_LIMIT {
+                return Err("friends_pin_limit".to_string());
+            }
+            self.close.push(account.to_string());
+        }
+        Ok(())
+    }
+
+    /// Quien dejó de ser amigo libera su lugar y sale de la constelación.
+    fn forget_strangers(&mut self, friends: &[String]) {
+        self.seats.retain(|account, _| friends.contains(account));
+        self.close.retain(|account| friends.contains(account));
+    }
 }
 
 /// Una carpeta por cuenta: dos en la misma máquina no se mezclan.
@@ -252,6 +300,10 @@ fn overview(
             view.unverified += 1;
         }
     }
+    // Sobre lo que dice el servicio y no sobre lo comprobado: un amigo que hoy
+    // no se pudo verificar conserva su lugar.
+    let known: Vec<String> = state.friends.iter().map(|r| r.peer.account.clone()).collect();
+    local.forget_strangers(&known);
     for relation in state.friends {
         let peer = relation.peer;
         match verify(session, local, &peer) {
@@ -262,6 +314,8 @@ fn overview(
                 }
                 view.friends.push(Friend {
                     waiting: relation.status == "waiting",
+                    seat: local.seat(&peer.account),
+                    pinned: local.close.contains(&peer.account),
                     account: peer.account,
                     username: peer.username,
                 });
@@ -343,6 +397,7 @@ pub fn run(session: &Session, action: Action) -> Result<View, String> {
         Action::Unblock { username: name } => {
             post(&identity, "/v1/blocks/remove", json!({ "username": name }))?;
         }
+        Action::Pin { account, on } => local.pin(&account, on)?,
         Action::Export => {
             let data = client::send(&identity, "GET", "/v1/export", None)?;
             let mut view = overview(session, &username, &identity, &mut local)?;
@@ -373,6 +428,28 @@ mod tests {
     #[test]
     fn two_accounts_on_one_machine_do_not_share_a_folder_or_a_key() {
         assert_ne!(account_key("ana"), account_key("leo"));
+    }
+
+    #[test]
+    fn a_star_keeps_its_seat_and_a_new_one_takes_the_free_one() {
+        let mut local = Local::default();
+        assert_eq!((local.seat("a"), local.seat("b"), local.seat("c")), (0, 1, 2));
+        local.forget_strangers(&["a".to_string(), "c".to_string()]);
+        assert_eq!(local.seat("c"), 2);
+        assert_eq!(local.seat("d"), 1);
+    }
+
+    #[test]
+    fn the_constellation_holds_six_and_forgets_who_left() {
+        let mut local = Local::default();
+        for name in ["a", "b", "c", "d", "e", "f"] {
+            local.pin(name, true).expect("hay lugar");
+        }
+        local.pin("a", true).expect("repetir no ocupa otro lugar");
+        assert_eq!(local.pin("g", true), Err("friends_pin_limit".to_string()));
+        local.pin("a", false).expect("soltar");
+        local.forget_strangers(&["b".to_string()]);
+        assert_eq!(local.close, vec!["b".to_string()]);
     }
 
     #[test]

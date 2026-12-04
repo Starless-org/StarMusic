@@ -51,7 +51,7 @@ release, no leer la biblioteca ni ver un log.
 
 La release la hace [star](https://github.com/Starless-org/Star), en dos pasos.
 Nadie commitea directo en `develop` ni en `main` (ver
-[`CONTRIBUTING.md`](../CONTRIBUTING.md#branches-and-pull-requests)), y la
+[`CONTRIBUTING.md`](../CONTRIBUTING.md#ramas-y-pull-requests)), y la
 versión tampoco: sale de una rama `release/<versión>` y llega a `develop` por
 un PR.
 

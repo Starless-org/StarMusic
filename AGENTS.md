@@ -212,7 +212,7 @@ en ningún proto ni en ninguna issue:
    versión sola.** `fix(player): keep stale rows from painting the previous
    playlist`, y `0.4.0` a secas para el commit que sube la versión y para el
    merge a `main`. Los tipos y el alcance están en
-   [`CONTRIBUTING.md`](CONTRIBUTING.md#los-mensajes-de-commit--commit-messages); el
+   [`CONTRIBUTING.md`](CONTRIBUTING.md#los-mensajes-de-commit); el
    cuerpo es libre y es donde va el porqué, y también va en inglés.
    La regla vive en star: `.githooks/commit-msg` es una línea que la llama, la
    instala `bun run hooks:install` y el CI la cobra igual (`star lint`):

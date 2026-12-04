@@ -38,6 +38,10 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 - **La portada de Me gusta es tuya.** Pulsa la portada de la lista, o ve a Ajustes, y elige uno de seis diseños o una foto tuya. La que viene es un corazón sólido sobre el color principal. Se guarda en este equipo y no cambia nada en tu cuenta. / **The Liked Songs cover is yours.** Press the list's artwork, or go to Settings, and pick one of six designs or a photo of yours. The default is a solid heart on the main colour. It is saved on this computer and changes nothing on your account.
 
+### Fixed / Corregido
+
+- **La ventana sólo ejecuta el código de la app y sólo carga las imágenes que necesita.** Si alguna vez un texto que viene de afuera —el nombre de una playlist o de alguien en un jam— lograra colarse como código, no podría correr ni mandar datos a ningún lado. No cambia nada de lo que ves. / **The window only runs the app's own code and only loads the images it needs.** If text that comes from outside —the name of a playlist or of someone in a jam— ever managed to slip in as code, it could not run or send data anywhere. Nothing you see changes.
+
 ## [0.8.0] - 2026-12-03
 
 ### New / Nuevo

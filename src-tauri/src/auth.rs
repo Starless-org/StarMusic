@@ -324,9 +324,8 @@ fn pkce(
     open_url: impl FnOnce(&str),
     on_browser_done: impl FnOnce() + Send + 'static,
 ) -> Result<String, String> {
-    use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -370,51 +369,19 @@ fn pkce(
 
     open_url(auth_url.as_str());
 
-    let started = Instant::now();
-    let mut stream = loop {
-        match listener.accept() {
-            Ok((stream, _)) => break stream,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                if started.elapsed() > DEADLINE {
-                    on_browser_done();
-                    return Err(fail("login_cancelled", "nadie volvió del navegador"));
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(e) => {
-                on_browser_done();
-                return Err(fail("login_cancelled", e));
-            }
-        }
-    };
-    // The accepted socket inherits non-blocking on some platforms.
-    let _ = stream.set_nonblocking(false);
-
-    let mut request_line = String::new();
-    BufReader::new(&stream)
-        .read_line(&mut request_line)
-        .map_err(|e| fail("login_cancelled", e))?;
-    let _ = write!(
-        stream,
-        "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\n\r\n{}",
-        CALLBACK_PAGE.len(),
-        CALLBACK_PAGE
-    );
+    let callback = wait_for_callback(&listener, &state, DEADLINE);
+    // Called on the way out, approved or abandoned, as on the desktop.
     on_browser_done();
+    let callback = callback?;
 
-    let path = request_line.split_whitespace().nth(1).unwrap_or_default();
-    let callback = url::Url::parse(&format!("http://127.0.0.1{path}"))
-        .map_err(|e| fail("login_cancelled", e))?;
     let param = |name: &str| {
         callback
             .query_pairs()
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.into_owned())
     };
-    // A callback that is not ours is not an approval, whatever it carries.
-    if param("state").as_deref() != Some(state.as_str()) {
-        return Err(fail("login_cancelled", "el state del callback no coincide"));
-    }
+    // Our `state` with no code is Spotify saying no (`error=access_denied`):
+    // that one does end the login, because it is the person's answer.
     let code = param("code")
         .ok_or_else(|| fail("login_cancelled", param("error").unwrap_or_default()))?;
 
@@ -436,6 +403,95 @@ fn pkce(
         .and_then(|response| response.json::<Token>())
         .map(|token| token.access_token)
         .map_err(|e| fail("login_cancelled", e))
+}
+
+/// Wait on the redirect listener for the callback that carries our `state`,
+/// answer it with the callback page, and return its URL.
+///
+/// **The first connection is not necessarily the callback, so one that is not
+/// ours is dropped and the wait goes on.** The deadline used to cover only
+/// `accept`: the socket then went blocking and `read_line` waited with no limit,
+/// on the only connection the login would ever look at. Two things take that
+/// connection without being the callback — a browser preconnect, which opens the
+/// socket and sends nothing, and on Android any other app, because the loopback
+/// is shared — and either one hung the login with the port taken (the bug the
+/// phone's `pkce` exists to fix) or failed it with a foreign `state`. Now every
+/// connection gets a read timeout and a size cap, only a callback with our
+/// `state` ends the wait, and the deadline covers all of it.
+///
+/// **The price:** connections are read one at a time, so a stranger that keeps
+/// opening silent sockets can still hold the login until the deadline. It can no
+/// longer hold it forever, and it can never answer in our place.
+///
+/// Outside the phone's `pkce` only the tests compile it: the phone's code is
+/// otherwise invisible to `cargo check` and `cargo test` on the desktop.
+#[cfg(any(mobile, test))]
+fn wait_for_callback(
+    listener: &std::net::TcpListener,
+    state: &str,
+    deadline: std::time::Duration,
+) -> Result<url::Url, String> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::time::{Duration, Instant};
+
+    // The callback's request line is a few hundred bytes; the cap only keeps a
+    // stranger from making the line as long as it likes.
+    const LINE_LIMIT: u64 = 8 * 1024;
+    // The browser sends the request line the moment it connects: this is plenty
+    // for it and short enough that a silent socket does not eat the deadline.
+    const READ_LIMIT: Duration = Duration::from_secs(5);
+
+    let started = Instant::now();
+    loop {
+        let remaining = deadline.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            return Err(fail("login_cancelled", "nadie volvió del navegador"));
+        }
+        let mut stream = match listener.accept() {
+            Ok((stream, _)) => stream,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(100).min(remaining));
+                continue;
+            }
+            Err(e) => return Err(fail("login_cancelled", e)),
+        };
+        // The accepted socket inherits non-blocking on some platforms.
+        let _ = stream.set_nonblocking(false);
+        // Never zero: `set_read_timeout` refuses it.
+        let timeout = remaining.min(READ_LIMIT).max(Duration::from_millis(1));
+        if stream.set_read_timeout(Some(timeout)).is_err() {
+            // Without the timeout the read is the unbounded wait this replaces.
+            continue;
+        }
+
+        let mut request_line = String::new();
+        let read = BufReader::new((&stream).take(LINE_LIMIT)).read_line(&mut request_line);
+        let callback = read
+            .ok()
+            .and_then(|_| request_line.split_whitespace().nth(1))
+            .and_then(|path| url::Url::parse(&format!("http://127.0.0.1{path}")).ok())
+            // A callback that is not ours is not an approval, whatever it
+            // carries — and it is not a refusal either: ours may still come.
+            .filter(|callback| {
+                callback
+                    .query_pairs()
+                    .any(|(key, value)| key == "state" && value == state)
+            });
+        let Some(callback) = callback else {
+            log::warn!("oauth: se descartó una conexión al redirect que no era el callback");
+            let _ = stream.write_all(
+                b"HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            );
+            continue;
+        };
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+            CALLBACK_PAGE.len(),
+            CALLBACK_PAGE
+        );
+        return Ok(callback);
+    }
 }
 
 /// Run the browser exchange and hand back a connecting session.
@@ -470,4 +526,94 @@ pub fn login_interactively(
 pub fn forget_credentials() -> Result<(), String> {
     let dir = cache_dir()?;
     std::fs::remove_dir_all(&dir).map_err(|e| fail("signout_failed", e))
+}
+#[cfg(test)]
+mod tests {
+    use super::wait_for_callback;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::{Duration, Instant};
+
+    fn listener() -> TcpListener {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        listener
+    }
+
+    /// Sends a request line and keeps the socket open until the answer comes,
+    /// the way a browser does.
+    fn request(port: u16, path: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(stream, "GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n").unwrap();
+        let mut answer = String::new();
+        let _ = stream.read_to_string(&mut answer);
+        answer
+    }
+
+    #[test]
+    fn a_silent_connection_does_not_hold_the_login() {
+        let listener = listener();
+        let port = listener.local_addr().unwrap().port();
+        // A preconnect: it opens the socket first and never says a word.
+        let silent = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let browser = std::thread::spawn(move || request(port, "/login?code=abc&state=ours"));
+
+        let started = Instant::now();
+        let callback = wait_for_callback(&listener, "ours", Duration::from_secs(30)).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(15));
+        assert!(callback.query_pairs().any(|(k, v)| k == "code" && v == "abc"));
+        assert!(browser.join().unwrap().starts_with("HTTP/1.1 200 OK"));
+        drop(silent);
+    }
+
+    #[test]
+    fn a_foreign_state_is_dropped_and_ours_still_counts() {
+        let listener = listener();
+        let port = listener.local_addr().unwrap().port();
+        let callers = std::thread::spawn(move || {
+            let stranger = request(port, "/login?code=evil&state=theirs");
+            let browser = request(port, "/login?code=abc&state=ours");
+            (stranger, browser)
+        });
+
+        let callback = wait_for_callback(&listener, "ours", Duration::from_secs(30)).unwrap();
+        assert!(callback.query_pairs().any(|(k, v)| k == "code" && v == "abc"));
+        let (stranger, browser) = callers.join().unwrap();
+        assert!(stranger.starts_with("HTTP/1.1 400"));
+        assert!(browser.starts_with("HTTP/1.1 200 OK"));
+    }
+
+    #[test]
+    fn an_endless_line_is_cut_and_dropped() {
+        let listener = listener();
+        let port = listener.local_addr().unwrap().port();
+        let callers = std::thread::spawn(move || {
+            let mut flood = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            // Past the cap and with no newline: the read must stop on its own.
+            let _ = flood.write_all(&vec![b'a'; 64 * 1024]);
+            request(port, "/login?code=abc&state=ours")
+        });
+
+        let callback = wait_for_callback(&listener, "ours", Duration::from_secs(30)).unwrap();
+        assert!(callback.query_pairs().any(|(k, v)| k == "code" && v == "abc"));
+        assert!(callers.join().unwrap().starts_with("HTTP/1.1 200 OK"));
+    }
+
+    #[test]
+    fn nobody_coming_back_ends_at_the_deadline() {
+        let listener = listener();
+        let started = Instant::now();
+        assert!(wait_for_callback(&listener, "ours", Duration::from_millis(300)).is_err());
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_refusal_with_our_state_ends_the_wait() {
+        let listener = listener();
+        let port = listener.local_addr().unwrap().port();
+        let browser = std::thread::spawn(move || request(port, "/login?error=access_denied&state=ours"));
+        let callback = wait_for_callback(&listener, "ours", Duration::from_secs(30)).unwrap();
+        assert!(callback.query_pairs().any(|(k, v)| k == "error" && v == "access_denied"));
+        assert!(browser.join().unwrap().starts_with("HTTP/1.1 200 OK"));
+    }
 }

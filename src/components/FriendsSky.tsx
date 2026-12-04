@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { CENTRE, CROWD, figure, near, type Spot, scatter, seeded } from "../lib/constellation";
-import type { Friend } from "../lib/friends";
+import type { Friend, Song } from "../lib/friends";
 import type { StringKey } from "../lib/i18n";
 import { SPRING_SHEET } from "../lib/motion";
 
@@ -34,8 +34,8 @@ function Light() {
 
 /**
  * The sky: you in the middle, the pinned close and joined by dotted lines, the
- * rest scattered. **Nobody shines yet**: activity is the next part of phase 3,
- * and a quiet star is what the design draws for somebody who shares nothing.
+ * rest scattered. **A star shines while its friend plays something**; a quiet one
+ * gives no reason, so hiding looks the same as not listening.
  *
  * With nobody in it, `children` sits under your star: the empty sky is where the
  * first step is taken.
@@ -43,11 +43,17 @@ function Light() {
 export function FriendsSky({
   t,
   friends,
+  songs = {},
+  hidden,
   card,
   children,
 }: {
   t: Record<StringKey, string>;
   friends: Friend[];
+  /** What each one plays right now, by account. */
+  songs?: Record<string, Song>;
+  /** Your own star goes dim. */
+  hidden?: boolean;
   /** What opens from a star. */
   card?: (friend: Friend, close: () => void) => ReactNode;
   children?: ReactNode;
@@ -93,7 +99,9 @@ export function FriendsSky({
       </svg>
 
       {friends.map((friend) => {
-        const faint = friends.length > CROWD && !friend.pinned;
+        const song = friend.waiting ? undefined : songs[friend.account];
+        const crowded = friends.length > CROWD;
+        const faint = crowded && !friend.pinned && !song;
         return (
           <motion.div
             key={friend.account}
@@ -108,26 +116,45 @@ export function FriendsSky({
               className="star"
               data-pinned={friend.pinned || undefined}
               data-faint={faint || undefined}
+              data-listening={song ? true : undefined}
               aria-expanded={open === friend.account}
               aria-label={[
                 friend.username,
                 friend.pinned ? t.friendsPinned : null,
-                friend.waiting ? t.friendsWaiting : t.friendsNoActivity,
+                song
+                  ? `${t.friendsListening} ${song.title}. ${song.artist}`
+                  : friend.waiting
+                    ? t.friendsWaiting
+                    : t.friendsNoActivity,
               ]
                 .filter(Boolean)
                 .join(". ")}
               onClick={() => setOpen(open === friend.account ? null : friend.account)}
             >
               <Light />
-              <span className="star-name">{friend.username}</span>
+              <span className="star-name">
+                {friend.username}
+                {song && (friend.pinned || !crowded) && (
+                  <span className="star-song">{song.title}</span>
+                )}
+              </span>
             </button>
           </motion.div>
         );
       })}
 
-      <div role="img" aria-label={t.friendsYou} className="star star-me absolute" style={at(me)}>
+      <div
+        role="img"
+        aria-label={hidden ? `${t.friendsYou}. ${t.friendsHidden}` : t.friendsYou}
+        data-hidden={hidden || undefined}
+        className="star star-me absolute"
+        style={at(me)}
+      >
         <Light />
-        <span className="star-name">{t.friendsYou}</span>
+        <span className="star-name">
+          {t.friendsYou}
+          {hidden && <span className="star-song">{t.friendsHidden}</span>}
+        </span>
       </div>
 
       {chosen && card && (

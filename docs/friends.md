@@ -312,10 +312,41 @@ Decisiones nuevas, a revisar:
   Ajustes › Cuenta.
 - **Mirado en un navegador con datos inventados** (vacío, 8 y 50 amigos, tema
   claro, 900×600), no dentro de la app ni contra el servicio.
-- **Falta la actividad**, que es lo que cierra la fase: sesiones cifradas con
-  `vodozemac`, entrega por el servicio, ocultarse, y que ocultar y revocar corten
-  de inmediato. Hasta entonces nadie brilla.
 - La Fase 2 sigue sin las pruebas con dos cuentas.
+
+## Fase 3: segunda parte, la actividad (4/12/2026)
+
+- **Sale el título y el artista, cifrados de extremo a extremo** (Olm,
+  `vodozemac` 0.12), sólo hacia amigos con la amistad cerrada y la llave
+  comprobada, y sólo mientras suena algo. En pausa y oculto se manda lo mismo:
+  «nada». El permiso subió a la versión 2 y se vuelve a pedir.
+- Cada llave de Olm va **firmada con la llave de la cuenta**. Abre la sesión el
+  de id de cuenta menor. Las sesiones se guardan cifradas con una llave que sale
+  de la de la cuenta (`crypto.json`).
+- El servicio entrega por un WebSocket y **no guarda nada**: comprueba en cada
+  mensaje que los dos sigan siendo amigos. Guarda sólo las llaves públicas de
+  Olm (hasta 20 de un solo uso por cuenta).
+- Lo que no cambió se repite cada 4 minutos; sin noticias en 10, la estrella se
+  apaga. Una noticia vieja o repetida se descarta.
+- **Cortes:** «Ocultarme» sale en la vuelta siguiente del hilo (200 ms), sin
+  esperar a otros pedidos. Quitar o bloquear avisa a las dos puntas. Revocar,
+  cerrar sesión o borrar la cuenta cierra el socket, y el servicio avisa
+  «desconectado».
+- **No hay trabajo al arrancar**: la conexión se abre al entrar a Amigos o con la
+  primera canción.
+
+Probado: pruebas del servicio, del cifrado con dos apps en memoria, y de punta a
+punta por el socket contra `bun run friends:dev` (publicar y pedir llaves, un
+mensaje cifrado, «desconectado» al cerrar). La pantalla, en un navegador con
+datos inventados.
+
+**Sin probar:**
+
+- Dentro de la app, ni con dos cuentas de verdad: sigue faltando la segunda.
+- El Durable Object en Cloudflare: lo probado es el servidor local de Bun.
+- Que un cambio de llave de un amigo avise a la persona, y comparar códigos: no
+  está hecho.
+- El corte medido en la app (revocar y ocultar con un amigo mirando).
 
 ## Lo que queda abierto
 

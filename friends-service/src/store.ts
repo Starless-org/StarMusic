@@ -39,12 +39,22 @@ export const LIMITS = {
   callsPerMinute: 120,
   /** New accounts per address per hour. */
   registrationsPerHour: 5,
+  /** One-time keys kept per account. */
+  oneTimeKeys: 20,
+  /** Keys one friend may take from another per hour. */
+  claimsPerHour: 5,
+  /** Live messages an account may send per minute. */
+  messagesPerMinute: 600,
 } as const;
 
 const DAY = 24 * 60 * 60;
 const HOUR = 60 * 60;
 
 export type Account = { id: string; username: string; publicKey: string; proofId: string };
+
+/** A public key and the account key's signature over it. Opaque to the service. */
+export type Signed = { key: string; signature: string };
+export type OneTimeKey = Signed & { id: string };
 
 export type Result<T = unknown> = { status: number; body: T };
 
@@ -73,6 +83,11 @@ const SCHEMA = [
      PRIMARY KEY (account, nonce))`,
   `CREATE TABLE IF NOT EXISTS counters (
      bucket TEXT PRIMARY KEY, used INTEGER NOT NULL, expires INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS identity_keys (
+     account TEXT PRIMARY KEY, key TEXT NOT NULL, signature TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS one_time_keys (
+     account TEXT NOT NULL, id TEXT NOT NULL, key TEXT NOT NULL, signature TEXT NOT NULL,
+     PRIMARY KEY (account, id))`,
   `CREATE TABLE IF NOT EXISTS salts (
      hour INTEGER PRIMARY KEY, value TEXT NOT NULL)`,
 ];
@@ -392,6 +407,80 @@ export class Store {
     return ok();
   }
 
+  /** The accounts this one is settled friends with. */
+  friendsOf(account: string): string[] {
+    return this.rows(
+      `SELECT CASE WHEN requester = ? THEN accepter ELSE requester END AS peer
+         FROM friendships WHERE confirmed = 1 AND (requester = ? OR accepter = ?)`,
+      account,
+      account,
+      account,
+    ).map((row) => String(row.peer));
+  }
+
+  /** The question every live message asks again: a block or a removal ends it. */
+  areFriends(a: string, b: string): boolean {
+    return (
+      this.count(
+        `SELECT COUNT(*) AS n FROM friendships WHERE confirmed = 1
+           AND ((requester = ? AND accepter = ?) OR (requester = ? AND accepter = ?))`,
+        a,
+        b,
+        b,
+        a,
+      ) > 0
+    );
+  }
+
+  /**
+   * The keys friends open an encrypted session with. A different identity key
+   * means the app started over, so its old one-time keys go with it.
+   */
+  publishKeys(me: Account, identity: Signed, oneTime: OneTimeKey[]): Result {
+    const held = this.rows(`SELECT key FROM identity_keys WHERE account = ?`, me.id)[0];
+    if (held && held.key !== identity.key) {
+      this.rows(`DELETE FROM one_time_keys WHERE account = ?`, me.id);
+    }
+    this.rows(
+      `INSERT INTO identity_keys (account, key, signature) VALUES (?, ?, ?)
+         ON CONFLICT (account) DO UPDATE SET key = excluded.key, signature = excluded.signature`,
+      me.id,
+      identity.key,
+      identity.signature,
+    );
+    for (const one of oneTime) {
+      if (this.oneTimeKeyCount(me.id) >= LIMITS.oneTimeKeys) break;
+      this.rows(
+        `INSERT OR IGNORE INTO one_time_keys (account, id, key, signature) VALUES (?, ?, ?, ?)`,
+        me.id,
+        one.id,
+        one.key,
+        one.signature,
+      );
+    }
+    return ok({ oneTimeKeys: this.oneTimeKeyCount(me.id) });
+  }
+
+  private oneTimeKeyCount(account: string): number {
+    return this.count(`SELECT COUNT(*) AS n FROM one_time_keys WHERE account = ?`, account);
+  }
+
+  /** Hand a friend one key, once. Strangers get the same answer as an empty shelf. */
+  claimKey(me: Account, peer: string, now: number): Result {
+    if (!this.areFriends(me.id, peer)) return refuse(404, "not_found");
+    if (!this.allow(`claim:${me.id}:${peer}`, LIMITS.claimsPerHour, HOUR, now)) {
+      return refuse(429, "rate_limited");
+    }
+    const identity = this.rows(`SELECT * FROM identity_keys WHERE account = ?`, peer)[0];
+    const one = this.rows(`SELECT * FROM one_time_keys WHERE account = ? LIMIT 1`, peer)[0];
+    if (!identity || !one) return refuse(404, "not_found");
+    this.rows(`DELETE FROM one_time_keys WHERE account = ? AND id = ?`, peer, String(one.id));
+    return ok({
+      identity: { key: String(identity.key), signature: String(identity.signature) },
+      oneTime: { key: String(one.key), signature: String(one.signature) },
+    });
+  }
+
   state(me: Account, now: number) {
     const person = (row: Row) => ({
       account: String(row.id),
@@ -411,6 +500,7 @@ export class Store {
     );
     return {
       account: me.id,
+      oneTimeKeys: this.oneTimeKeyCount(me.id),
       incoming: this.incoming(me, now).map((row) => ({
         id: String(row.request_id),
         from: person(row),
@@ -462,6 +552,8 @@ export class Store {
     this.rows(`DELETE FROM requests WHERE sender = ?`, me.id);
     this.rows(`DELETE FROM friendships WHERE requester = ? OR accepter = ?`, me.id, me.id);
     this.rows(`DELETE FROM blocks WHERE owner = ?`, me.id);
+    this.rows(`DELETE FROM identity_keys WHERE account = ?`, me.id);
+    this.rows(`DELETE FROM one_time_keys WHERE account = ?`, me.id);
     // A range and not `LIKE`: Cloudflare refuses patterns over 50 bytes, and an
     // account id alone is 64. `;` is the character after `:`.
     this.rows(
@@ -469,6 +561,13 @@ export class Store {
       `request:${me.id}:`,
       `request:${me.id};`,
     );
+    for (const prefix of ["claim", "live"]) {
+      this.rows(
+        `DELETE FROM counters WHERE bucket >= ? AND bucket < ?`,
+        `${prefix}:${me.id}:`,
+        `${prefix}:${me.id};`,
+      );
+    }
     this.rows(`DELETE FROM accounts WHERE id = ?`, me.id);
     return ok();
   }

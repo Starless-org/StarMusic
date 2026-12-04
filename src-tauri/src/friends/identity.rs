@@ -8,7 +8,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
-use ed25519_dalek::{Signer, SigningKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 /// La primera línea de todo texto firmado. Igual en `friends-service/src/protocol.ts`.
@@ -53,6 +53,10 @@ impl Identity {
         sha256_hex(self.0.verifying_key().as_bytes())
     }
 
+    pub fn sign_text(&self, text: &str) -> String {
+        encode(&self.0.sign(text.as_bytes()).to_bytes())
+    }
+
     pub fn sign(&self, method: &str, path: &str, time: i64, nonce: &str, body: &str) -> String {
         let text = [
             PROTOCOL,
@@ -63,8 +67,19 @@ impl Identity {
             &sha256_hex(body.as_bytes()),
         ]
         .join("\n");
-        encode(&self.0.sign(text.as_bytes()).to_bytes())
+        self.sign_text(&text)
     }
+}
+
+/// ¿Firmó esa llave pública ese texto?
+pub fn verify_text(public_key: &str, text: &str, signature: &str) -> bool {
+    let check = || {
+        let key: [u8; 32] = B64.decode(public_key).ok()?.try_into().ok()?;
+        let signature = Signature::from_slice(&B64.decode(signature).ok()?).ok()?;
+        let key = VerifyingKey::from_bytes(&key).ok()?;
+        key.verify_strict(text.as_bytes(), &signature).ok()
+    };
+    check().is_some()
 }
 
 /// La huella que va en el nombre de la playlist: ata la llave **y** el usuario,

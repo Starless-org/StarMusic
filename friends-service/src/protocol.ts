@@ -32,6 +32,9 @@ export const CLOCK_SKEW = 5 * 60;
 /** Nothing the service takes is bigger than this, in bytes. */
 export const MAX_BODY = 2048;
 
+/** A live message: an encrypted note about a song, with room to spare. */
+export const MAX_MESSAGE = 4096;
+
 export const HEADERS = {
   key: "x-sm-key",
   account: "x-sm-account",
@@ -65,6 +68,12 @@ export const isRequestId = (value: unknown): value is string =>
   typeof value === "string" && REQUEST_ID.test(value);
 export const isPublicKey = (value: unknown): value is string =>
   typeof value === "string" && PUBLIC_KEY.test(value);
+
+const KEY_ID = /^[A-Za-z0-9+/_-]{1,32}$/;
+export const isKeyId = (value: unknown): value is string =>
+  typeof value === "string" && KEY_ID.test(value);
+export const isSignature = (value: unknown): value is string =>
+  typeof value === "string" && SIGNATURE.test(value);
 
 export function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
   const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));

@@ -1,6 +1,7 @@
 # Friends service
 
-The Worker that introduces two people who accept each other. Phase 2 of
+The Worker that introduces two people who accept each other and, while both are
+connected, hands one the encrypted notes of the other. Phases 2 and 3 of
 [`docs/plans/friends.md`](../docs/plans/friends.md). **Not deployed.** Only development
 builds of the app talk to it, at the local one below. Deploying it is a decision
 for the owner.
@@ -47,6 +48,14 @@ text is in [`src/protocol.ts`](src/protocol.ts).
 | `POST /v1/blocks/remove` | `username` | Unblocks |
 | `GET /v1/export` | | Everything held about the account |
 | `POST /v1/account/delete` | | Removes it |
+| `POST /v1/keys` | `identity`, `oneTime` (up to 10) | Publishes the signed encryption keys |
+| `POST /v1/keys/claim` | `account` | One key of a friend, handed out once |
+| `GET /v1/live` | WebSocket | The live connection, signed like any call |
+
+Over the socket the app sends `send` (`to`, `kind`, `data`, and `identity` on the
+first messages of a session) and `reset` (`to`). It receives `online`, `offline`,
+`message` and `reset`. See [`src/live.ts`](src/live.ts). The friendship is checked
+on every message, and a message nobody is there to get is dropped.
 
 ## What the app has to do
 
@@ -62,6 +71,8 @@ Nothing is sent to a friend whose key has not passed that.
 | Account id, username, public key, proof playlist id | The account is deleted |
 | Requests, including to names with no account | Confirmed, cancelled, or 30 days |
 | Friendships and blocks | Removed |
+| Public encryption keys, signed | Replaced, claimed, or the account is deleted |
+| What a friend sends over the socket | Never stored |
 | Nonces | A few minutes |
 | Address, hashed with an hourly salt, in rate counters | One hour at most |
 
@@ -79,5 +90,5 @@ In `LIMITS`, [`src/store.ts`](src/store.ts).
 - **Somebody can register other people's usernames.** The app rejects them, but
   each one that accepts costs the requester a read from Spotify. Registrations
   are limited per address, not per username, so the real owner is never shut out.
-- **One Durable Object** holds everything. Enough for a beta; activity delivery
-  needs its own objects and a measurement.
+- **One Durable Object** holds everything, the sockets included. Enough to try it;
+  before a beta, activity delivery needs a measurement and maybe its own objects.

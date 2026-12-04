@@ -1268,6 +1268,37 @@
 .star[data-pinned] .star-name {
   top: calc(50% + 24px);
 }
+.star[data-listening] {
+  --core: 11px;
+  --ray: 40px;
+  --halo: 0.85;
+}
+.star[data-listening][data-pinned] {
+  --core: 14px;
+  --ray: 50px;
+  --halo: 1;
+}
+.star[data-listening] .star-core {
+  opacity: 1;
+  box-shadow: 0 0 12px 4px color-mix(in srgb, var(--color-ink) 45%, transparent);
+}
+.star[data-listening] .star-rays {
+  opacity: 0.8;
+}
+.star[data-listening] .star-name {
+  top: calc(50% + 24px);
+  text-align: center;
+  color: var(--color-ink);
+}
+.star-song {
+  display: block;
+  max-width: 160px;
+  margin-inline: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+  color: var(--color-ink-muted);
+}
 .star[data-faint] .star-name {
   opacity: 0;
 }
@@ -1296,6 +1327,16 @@ button.star:is(:hover, :focus-visible, [aria-expanded="true"]) {
 .star-me .star-name {
   top: calc(50% + 34px);
   color: var(--color-ink);
+}
+.star-me[data-hidden] {
+  --halo: 0;
+}
+.star-me[data-hidden] .star-core {
+  opacity: 0.4;
+  box-shadow: none;
+}
+.star-me[data-hidden] .star-rays {
+  opacity: 0.25;
 }
 .star-line {
   stroke: color-mix(in srgb, var(--color-ink) 28%, transparent);

@@ -9,7 +9,7 @@ import type { IntegrationId } from "../lib/spotify";
 /** The words of each integration, by the prefix their keys share in `i18n.ts`. */
 const COPY: Record<
   IntegrationId,
-  { title: StringKey; what: StringKey; to: StringKey; when: StringKey }
+  { title: StringKey; what: StringKey; to: StringKey; when: StringKey; promise?: StringKey }
 > = {
   spotify_plays: {
     title: "consentSpotifyPlays",
@@ -28,6 +28,14 @@ const COPY: Record<
     what: "consentConnectDeviceWhat",
     to: "consentConnectDeviceTo",
     when: "consentConnectDeviceWhen",
+  },
+  friends: {
+    title: "consentFriends",
+    what: "consentFriendsWhat",
+    to: "consentFriendsTo",
+    when: "consentFriendsWhen",
+    // The shared promise says nothing goes to Star Music. Here it would be false.
+    promise: "consentFriendsPromise",
   },
 };
 
@@ -125,7 +133,9 @@ export function ConsentDialog({
               ))}
             </dl>
 
-            <p className="text-[12px] leading-snug text-ink-muted">{t.consentPromise}</p>
+            <p className="text-[12px] leading-snug text-ink-muted">
+              {t[copy.promise ?? "consentPromise"]}
+            </p>
 
             <div className="flex items-center gap-2">
               <button

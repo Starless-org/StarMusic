@@ -41,12 +41,16 @@ pub enum Integration {
     /// Other devices of the account see and control Star Music. Undecided in
     /// PRODUCT.md, so never available outside the preview below.
     ConnectDevice,
+    /// Friends on a service of Star Music's (`friends/`). Development builds
+    /// only until phase 7 of `docs/plans/friends.md`.
+    Friends,
 }
 
-pub const ALL: [Integration; 3] = [
+pub const ALL: [Integration; 4] = [
     Integration::SpotifyPlays,
     Integration::DiscordPresence,
     Integration::ConnectDevice,
+    Integration::Friends,
 ];
 
 impl Integration {
@@ -57,6 +61,7 @@ impl Integration {
             Integration::SpotifyPlays => "spotify_plays",
             Integration::DiscordPresence => "discord_presence",
             Integration::ConnectDevice => "connect_device",
+            Integration::Friends => "friends",
         }
     }
 
@@ -72,6 +77,7 @@ impl Integration {
             Integration::SpotifyPlays => 1,
             Integration::DiscordPresence => 2,
             Integration::ConnectDevice => 1,
+            Integration::Friends => 1,
         }
     }
 
@@ -79,7 +85,7 @@ impl Integration {
     /// rather than to the person at this computer.
     pub fn account_scoped(self) -> bool {
         match self {
-            Integration::SpotifyPlays | Integration::ConnectDevice => true,
+            Integration::SpotifyPlays | Integration::ConnectDevice | Integration::Friends => true,
             Integration::DiscordPresence => false,
         }
     }
@@ -90,13 +96,17 @@ impl Integration {
     /// so Settings only draws the ones that are available. Each integration
     /// flips its own line when the code that sends exists.
     pub fn available(self) -> bool {
+        // Before the preview: Friends has code, and in a release build none of it.
+        if self == Integration::Friends {
+            return cfg!(all(debug_assertions, desktop));
+        }
         if preview() {
             return true;
         }
         match self {
             Integration::SpotifyPlays => true,
             Integration::DiscordPresence => crate::discord::available(),
-            Integration::ConnectDevice => false,
+            Integration::ConnectDevice | Integration::Friends => false,
         }
     }
 }
@@ -251,6 +261,7 @@ mod tests {
         drop_account_scoped(&mut grants);
         assert!(!is_granted(&grants, Integration::SpotifyPlays));
         assert!(!is_granted(&grants, Integration::ConnectDevice));
+        assert!(!is_granted(&grants, Integration::Friends));
         assert!(is_granted(&grants, Integration::DiscordPresence));
     }
 

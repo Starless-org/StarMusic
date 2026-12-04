@@ -81,8 +81,10 @@ src-tauri/src/
   settings.rs             lo que sobrevive a un reinicio
   logging.rs              el log local con rotación
   consent.rs              los permisos de cada integración: qué dejó salir la persona
+  friends/                Amigos: llave, prueba de cuenta y cliente del servicio, sólo en debug
   discord.rs              el estado de Discord, por el pipe local, sólo con permiso
 relay/                    el Worker que recibe los reportes y crea los issues
+friends-service/          el Worker de Amigos, aparte de relay/ y sin desplegar
 landing-redirect/         el Worker que lleva la dirección vieja de la landing al sitio de Starless
 .agent/                   configuración de agentes (Claude Code y OpenCode)
 docs/updates.md           cómo se publica una versión

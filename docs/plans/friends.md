@@ -178,6 +178,22 @@ Cada fila dice daño, defensa y prueba. Haz una revisión de seguridad antes de 
 
 ## La experiencia
 
+### Cómo se descubre
+
+Decidido por el dueño el 4/12/2026: nadie debe tener que entrar a Ajustes para
+saber que esto existe.
+
+- **Amigos tiene su propio lugar** en la app. La primera vez muestra la
+  constelación vacía y «Activar Amigos». Llega con la fase 3; la sección de
+  Ajustes de la fase 2 es provisional.
+- **Un solo sí.** «Permitir» crea la llave, la prueba y el registro. No hay un
+  segundo botón; sólo «Reintentar» si algo falló.
+- **Los permisos siguen separados**, uno por integración. No hay «Aceptar todo».
+- **Discord y los minutos** se ofrecen en una tarjeta de Inicio, «Conecta lo que
+  ya usas»: se muestra una vez, se puede cerrar y no vuelve, todo viene apagado y
+  cada opción abre su propio permiso. Nunca un diálogo al abrir la app. Es un
+  cambio aparte, en su propia rama; Ajustes queda para revisar o apagar.
+
 ### Constelación
 
 - Es un cielo, no un diagrama: cada amigo es una estrella, un punto de luz con

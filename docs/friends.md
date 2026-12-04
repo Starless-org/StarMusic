@@ -92,10 +92,14 @@ de las respuestas y conteos; nunca nombres, usuarios ni actividad.
 | `STAR_MUSIC_SP_FRIENDS_OTHER` | Además lee la segunda cuenta de prueba |
 | `STAR_MUSIC_SP_FRIENDS_PROOF=1` | **Escribe**: crea una playlist pública de prueba |
 | `STAR_MUSIC_SP_FRIENDS_CODE` | Busca ese código en la segunda cuenta |
+| `STAR_MUSIC_SP_FRIENDS_PLAYLIST` | Lee esa playlist por id y compara dueño y código |
+| `STAR_MUSIC_SP_FRIENDS_LIBRARY=1` | Sin segunda cuenta: lee por id hasta tres playlists de otras personas, de la biblioteca o, si no hay, de cuentas seguidas |
 
-La prueba de dos cuentas: la cuenta A corre con `PROOF=1` y anota el código del
-log; la cuenta B corre con `OTHER=<usuario de A>` y `CODE=<código>`. La playlist
-queda en la cuenta A y se borra a mano.
+La prueba de dos cuentas: la cuenta A corre con `PROOF=1` y anota el código y el
+id del log; la cuenta B corre con `STAR_MUSIC_SP_FRIENDS=1`,
+`OTHER=<usuario de A>`, `CODE=<código>` y `PLAYLIST=<id>` (cada nombre con su
+prefijo `STAR_MUSIC_SP_FRIENDS_`). La playlist queda en la cuenta A y se borra a
+mano.
 
 Falta medir además, a mano: perfil privado, playlist copiada al perfil de otra
 cuenta (el dueño debe seguir siendo A) y cuánto tarda en desaparecer.
@@ -263,7 +267,49 @@ caducan a los 90 días. Que el mensaje venga de esa persona **no se puede probar
 con certeza** (Olm permite negarlo): el reporte es un indicio para suspender, no
 una prueba.
 
+## Fase 2: lo hecho (4/12/2026)
+
+- **El servicio** vive en [`friends-service/`](../friends-service/README.md):
+  registro firmado, solicitudes, aceptación y confirmación, quitar, bloquear,
+  exportar y borrar. Probado en local; **sin desplegar** y sin correr en el
+  motor de Cloudflare.
+- **La sonda** ahora lee la playlist de prueba por id
+  (`STAR_MUSIC_SP_FRIENDS_PLAYLIST`). Compila; esa lectura todavía no se
+  ejecutó, porque no hubo ninguna playlist ajena que pedir.
+- **En la app, sólo en builds de desarrollo:** `src-tauri/src/friends/` (llave
+  Ed25519 en el Administrador de credenciales, firma, prueba por playlist,
+  permiso preguntado donde sale la petición), la integración `friends` en
+  `consent.rs` y una sección en Ajustes › Cuenta con una lista simple.
+- **Probado:** la app y el servicio local se entienden (registro, solicitud,
+  aceptar, confirmar y borrar). La pantalla **no se miró en la app**, y la
+  creación y lectura de la prueba desde `friends/` **no se ejecutó**.
+- **El dueño decidió el 4/12/2026 seguir sin medir la lectura ajena**, porque no
+  tiene otra cuenta. Si falla, hay que rehacer la comprobación.
+- **Falta:** las pruebas con dos cuentas que cierran la fase y la llave nueva en
+  otro PC.
+
+Para probarlo: `bun run friends:dev` en una terminal y `bun run app` en otra.
+`STAR_MUSIC_FRIENDS_SERVICE` apunta a otro servicio, sólo por `https`.
+
+Decisiones nuevas, a revisar:
+
+- Una solicitud va a un **nombre**, no a una cuenta: responde siempre igual y la
+  ve cualquiera que reclame ese nombre, así un registro falso no se la queda.
+- La amistad tiene dos pasos: quien acepta ya comprobó, y quien pidió comprueba y
+  **confirma**.
+- El **bloqueo es por nombre**, para que una llave nueva no lo esquive.
+- Pendiente: avisar a los amigos de una llave nueva y retirar la anterior. El
+  servicio no puede decidirlo solo, porque no sabe quién es dueño de un nombre.
+
 ## Lo que queda abierto
+
+El 4/12/2026 el dueño avisó que **no tiene una segunda cuenta**. La prueba entre
+dos cuentas propias queda pendiente; mientras, `LIBRARY=1` mide la lectura con
+playlists de otras personas. La primera corrida encontró **0** en la biblioteca.
+La segunda recurrió a las cuentas seguidas: sólo una es una persona y no tiene
+playlists públicas propias. **La lectura ajena por id sigue sin medirse.**
+Aunque salga bien, no cubre una playlist recién creada vista por otra persona:
+habrá que confirmarlo antes de la beta.
 
 Contacto y responsable de reportes: obligatorios antes de publicar el chat.
 

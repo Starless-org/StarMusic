@@ -1,0 +1,17 @@
+# The friends service. Not deployed: see friends-service/README.md.
+
+name = "star-music-friends"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+# Request logs would carry addresses and paths, and nothing here may keep them.
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "DIRECTORY"
+class_name = "Directory"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Directory"]

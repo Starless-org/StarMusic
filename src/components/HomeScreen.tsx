@@ -571,10 +571,11 @@ export function HomeScreen({
             line of this title: a long name ran under it. The title stops short
             of the gear and is a size down.
 
-            **The name goes on its own line.** "Buenas tardes, Shordan" on one
-            line broke wherever the width ran out —sometimes after the comma,
-            sometimes not at all— so the greeting read as one long label. The
-            break is chosen instead: the greeting, and under it the person.
+            **The name moves down only when it does not fit, and whole.** It used
+            to sit on its own line always, which broke a short greeting with room
+            to spare. As one inline block it stays beside the greeting while there
+            is width, and otherwise the break falls between the two, never in the
+            middle of either.
         */}
         <h1
           className={`mb-5 px-1 font-display leading-tight font-semibold tracking-tight ${
@@ -583,7 +584,7 @@ export function HomeScreen({
         >
           {userName ? (
             <>
-              {hello},<span className="block">{userName}.</span>
+              {hello}, <span className="inline-block">{userName}.</span>
             </>
           ) : (
             hello

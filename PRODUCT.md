@@ -34,7 +34,7 @@ Three claims a neighbouring client could not truthfully copy:
 
 1. **Cold start under a second, with a small memory footprint.** Decoded audio goes straight to the system driver (rodio/cpal → WASAPI on Windows) and never passes through the webview, so the window is interactive before the session finishes negotiating with Spotify.
 2. **An interface built for motion rather than adapted to it.** Transitions, crossfades and layout changes are designed as a system, not retrofitted screen by screen.
-3. **Nothing leaves without your say-so.** Star Music reports usage data to nobody, including its author. The integrations that share your listening with a service you already use — your Spotify account, Discord — are off until you turn them on, and say exactly what they send before you do.
+3. **Nothing leaves without your say-so.** Star Music reports usage data to nobody, including its author. Whatever shares your listening — with your Spotify account, with Discord, with your friends — is off until you turn it on, and says exactly what it sends before you do.
 
 Explicitly not claimed: Star Music does not remove the algorithmic feed and does not replace cards with something else. The home feed stays.
 
@@ -76,7 +76,7 @@ The performance claims above are design targets, not measurements. Do not presen
 
 1. **Fast is a feature, not an optimization.** Under a second to interactive is a requirement. Any change that adds work to startup must justify itself against that number.
 2. **Designed, not assembled.** Type, spacing, color and motion are one system. Consistency is cheaper than novelty on every individual screen.
-3. **Say no by default.** Analytics for the author is a product constraint, not a setting: adding it means retracting a stated promise. Anything else that leaves the machine is an integration the person turns on, one by one, and can turn off again.
+3. **Say no by default.** Analytics for the author is a product constraint, not a setting: adding it means retracting a stated promise. Anything else that leaves the machine is an integration the person turns on, one by one, and can turn off again. Friends is the one that runs on a service of Star Music's, under its own limits below.
 4. **Surface the constraint, never hide it.** Premium-only and unsigned-installer are facts the user meets in the first minute. State them plainly instead of letting the user discover them.
 5. **Bilingual from the first commit.** Spanish and English ship together. Copy is written so both read naturally, rather than writing one and translating the other.
 
@@ -99,7 +99,7 @@ Some things only work if something leaves the machine: the minutes you listen co
 - **Checked where the byte leaves.** The backend decides, not the switch in the webview (`consent.rs`). A grant carries the version of the text that was accepted; if an integration ever sends more, the version goes up and the person is asked again.
 - **Revocable, at once.** Turning it off stops sending immediately and drops anything still waiting to go. Grants tied to the account (anything sent to Spotify) are dropped on sign-out, so another account on the same machine has to accept its own; the Discord grant belongs to the person on this machine and survives a sign-out, like the language.
 
-Data goes from the person to a service the person chose, never to a server of Star Music. An integration that would send anything to the author is analytics, and is ruled out above.
+Data goes from the person to a service the person chose. The only service of Star Music's that may receive any of it is the one Friends needs, described below. An integration that would send anything to the author to be read, counted or studied is analytics, and is ruled out above.
 
 The list of integrations is closed: one that is not here does not ship.
 
@@ -108,7 +108,23 @@ The list of integrations is closed: one that is not here does not ship.
 | Plays on your account | Each song heard, with its context and the time really listened | Your Spotify account, through the session already signed in |
 | Discord status | Title, artist, album, cover and progress of what is playing, with a button to the Star Music page | The Discord app on this machine, and the people who see your status |
 | Connect device (undecided) | That Star Music is a device, and what it plays | Your other devices on the same account |
+| Friends (approved, not shipped) | What you are listening to, gifts, reactions, notes and chat, end-to-end encrypted; plus the account identifier, public key and friendships the service needs | The friends you accepted, through Star Music's friends service |
 
+### Friends, the one exception about a server
+
+Approved by the owner on 4 December 2026. **No released version has it yet**; the measurements are in `docs/friends.md` and the order of work in `docs/plans/friends.md`.
+
+Friends need a place to find each other, and no service the person already uses offers one. So a service of Star Music's may deliver data between two people who accepted each other, after an explicit permission, under these limits:
+
+- **The content is end-to-end encrypted.** The service cannot read what someone listens to, writes or gives.
+- **It does not see nothing, and no text may say it does.** It sees account identifiers, public keys, who is friends with whom, who blocked whom, IP addresses, times and sizes. The permission dialog says so.
+- **Mutual and revocable.** Accepting a friend means both see what the other listens to. Either one can hide, remove or block at once.
+- **No analytics, ever.** Nothing in the service is counted or studied to learn how people use the app.
+- **Short-lived.** Listening activity is never stored; encrypted messages last at most 30 days (the provider's recovery copies up to 30 more).
+- **Never needed.** With the service down or the permission off, the app starts and plays exactly the same.
+- **Not the report relay.** Friends reports go to a private store, never to GitHub.
+
+The public claims in the README change in the same release that ships Friends, not before.
 **CarPlay and Android Auto are not on the list, and not by choice.** CarPlay needs an iOS app with Apple's CarPlay entitlement and Android Auto needs an Android app; a Windows desktop client can be neither. The road towards the car is the Connect device: a phone that sees Star Music can control it. If the Android app (`docs/android.md`) ships, Android Auto joins this list under the same four conditions. Until then, nothing may promise it.
 
 ### Equalizer profiles stay on this device

@@ -35,7 +35,7 @@ The top bar is a three-column grid, `1fr auto 1fr`, so the search stays opticall
 
 ## Brand
 
-The mark is **"wave over equalizer"**: a ring, eight bars that fade from light grey to almost black — the sound going out into silence — and a sine wave that draws an S over them. **It has no stars, and nothing in Star Music ever should**: the name is a night without them. It replaced a fading star, which said the opposite of the name.
+The mark is **"wave over equalizer"**: a ring, eight bars that fade from light grey to almost black — the sound going out into silence — and a sine wave that draws an S over them. **It has no stars, and neither the brand nor the chrome ever should**: the name is a night without them. The one place stars exist is the Friends sky, where each one is a person (see below). It replaced a fading star, which said the opposite of the name.
 
 The mark is grey only. Ember lives in the interface, never in the logo.
 
@@ -245,6 +245,20 @@ What that means concretely:
   because there is nothing to say. The inverted icon says the same thing, but only
   to somebody who knows what it means; two copies of the app on one machine used to
   look identical.
+
+## The Friends sky
+
+Approved by the user on 4 December 2026 on [`docs/prototypes/friends-constellation.html`](docs/prototypes/friends-constellation.html); **not built yet**. A first version drew circles joined to the centre by spokes, and it was rejected: it looked tidy and read as a network diagram, not as stars.
+
+- **A friend is a star**: a point of light with four rays and a name. No circle, no avatar in the sky; the picture belongs on the card that opens from it.
+- **Brightness is the state.** Listening: bigger core, long rays, a warm halo with a little of the accent, and the song under the name. Otherwise small and faint, with no reason given.
+- **You are at the centre.** Up to six **pinned** friends live close to you, brighter, joined by dotted lines: that figure is your constellation. Only pinned friends have lines.
+- **Everyone else is scattered unevenly, and each star keeps its place.** Pinning one moves only that one, and it travels there once.
+- **A crowd stays a sky.** Past 16 friends only pinned and listening stars carry a name; the others show it on hover or focus. A list view always says the same things in text.
+- **Reactions cross as a shooting star, gifts arrive as a comet.** Both are one-shot, `transform` and `opacity` only, and absent with reduced motion.
+- **On the light theme it is a star chart:** the same stars in ink on the ground.
+- **The star dust is fixed.** Nothing twinkles: the rule that nothing loops holds here too.
+- A star is a button with a target of at least 44px, labelled with the name, whether it is pinned and what it plays.
 
 ## Music equalizer
 

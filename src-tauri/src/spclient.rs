@@ -2833,6 +2833,12 @@ pub fn report_play(session: &Session, heard: plays::Heard) -> Result<(), String>
 #[cfg(debug_assertions)]
 mod probe;
 
+#[cfg(debug_assertions)]
+mod friendsprobe;
+
+#[cfg(debug_assertions)]
+pub use friendsprobe::{friends_requested, run_friends_probe};
+
 /// La cola compartida del jam: el servicio de listas y su protobuf.
 mod jamlist;
 

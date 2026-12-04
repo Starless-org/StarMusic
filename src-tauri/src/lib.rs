@@ -2489,6 +2489,11 @@ pub fn run() {
             if spclient::jam_requested() {
                 spclient::run_jam_probe(handle.clone());
             }
+            // Fase 0 de Amigos: perfil, actividad y la prueba de cuenta.
+            #[cfg(debug_assertions)]
+            if spclient::friends_requested() {
+                spclient::run_friends_probe(handle.clone());
+            }
             // ¿Spotify niega la clave a la cuenta o al archivo? Ver `keyprobe`.
             #[cfg(debug_assertions)]
             if keyprobe::requested() {

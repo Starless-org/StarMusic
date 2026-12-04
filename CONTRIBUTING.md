@@ -326,7 +326,8 @@ de memoria, que son las dos razones por las que existe esta app.
 **Nada sale sin permiso, y nada va al autor.** La analítica no es un ajuste:
 agregarla significa retirar una promesa ya hecha. Lo que sale hacia un servicio
 que eligió la persona es una integración con permiso, con las cuatro condiciones
-de `PRODUCT.md` ("Consented integrations"), y la lista es cerrada.
+de `PRODUCT.md` ("Consented integrations"), y la lista es cerrada. La única que
+pasa por un servicio propio es Amigos, con los límites escritos ahí.
 
 **Sin el logotipo ni la marca de Spotify.** En ninguna parte, ni en el código,
 ni en la documentación, ni en un issue.

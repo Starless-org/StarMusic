@@ -1,4 +1,4 @@
-import { House, Library, Search, Settings, X } from "lucide-react";
+import { House, Library, Search, Settings, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import type { StringKey } from "../lib/i18n";
@@ -24,6 +24,8 @@ type TopBarProps = {
   onNavigate: (key: StringKey) => void;
   onToggleLibrary: () => void;
   onOpenSettings: () => void;
+  /** Friends' place. Absent while Friends is not in the build. */
+  onOpenFriends?: () => void;
   /**
    * A newer version exists, or `null`.
    *
@@ -68,6 +70,7 @@ export function TopBar({
   onNavigate,
   onToggleLibrary,
   onOpenSettings,
+  onOpenFriends,
   updateVersion = null,
 }: TopBarProps) {
   /* Search ---------------------------------------------------------------- */
@@ -236,6 +239,27 @@ export function TopBar({
             <Library className="size-4 shrink-0" strokeWidth={2} />
             <span className="hidden truncate lg:inline">{t.navLibrary}</span>
           </motion.button>
+
+          {onOpenFriends && (
+            <motion.button
+              type="button"
+              onClick={onOpenFriends}
+              whileTap={{ scale: 0.97 }}
+              transition={SPRING}
+              aria-label={t.friendsTitle}
+              aria-current={active === "friendsTitle" ? "page" : undefined}
+              title={t.friendsTitle}
+              data-tauri-drag-region={false}
+              className={`flex size-9 shrink-0 items-center justify-center gap-2.5 rounded-pill text-[13.5px] font-medium transition-colors duration-200 lg:h-auto lg:w-auto lg:py-2 lg:pr-3.5 lg:pl-2.5 ${
+                active === "friendsTitle"
+                  ? "bg-white/12 text-ink"
+                  : "text-ink-muted hover:bg-white/6 hover:text-ink"
+              }`}
+            >
+              <Users className="size-4 shrink-0" strokeWidth={2} />
+              <span className="hidden truncate lg:inline">{t.friendsTitle}</span>
+            </motion.button>
+          )}
         </div>
 
         {/* Centred search */}

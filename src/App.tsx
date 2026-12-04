@@ -16,6 +16,7 @@ import { ArtistScreen } from "./components/ArtistScreen";
 import { AuthGate } from "./components/AuthGate";
 import { CrashPrompt } from "./components/CrashPrompt";
 import { FeedbackPanel } from "./components/FeedbackPanel";
+import { FriendsScreen } from "./components/FriendsScreen";
 import { BACKGROUND_BLUR_PX, EdgeFade, Ground } from "./components/Ground";
 import { HomeScreen } from "./components/HomeScreen";
 import { JamPanel } from "./components/JamPanel";
@@ -2903,10 +2904,16 @@ export default function App() {
     onCinema: () => setCinema((on) => !on),
     onClose: closeLyrics,
   };
-  const playlistView = !lyricsInMain && !showResults && !isHome && !isLiked && !detail;
+  // Friends is a place like Home, so any other navigation leaves it by moving
+  // `active`. In development builds only, and not on the phone.
+  const friendsView =
+    import.meta.env.DEV && active === "friendsTitle" && !lyricsInMain && !showResults && !detail;
+  const playlistView =
+    !lyricsInMain && !showResults && !isHome && !isLiked && !detail && !friendsView;
   const playlistScreen = playlistView && selected !== undefined;
   // Liked Songs is drawn by the same screen, so it shares the big button too.
-  const likedScreen = !lyricsInMain && !showResults && !isHome && isLiked && !detail;
+  const likedScreen =
+    !lyricsInMain && !showResults && !isHome && isLiked && !detail && !friendsView;
   /** What the phone's Buscar and Biblioteca tabs draw instead of the main screens. */
   const mobileLibraryList = MOBILE && mobileTab === "navLibrary" && libraryList && !detail;
   const mobileSearchIdle = MOBILE && mobileTab === "navSearch" && !showResults && !detail;
@@ -3224,6 +3231,16 @@ export default function App() {
               leaveResults();
             }}
             onToggleLibrary={() => setLibraryOpen((v) => !v)}
+            onOpenFriends={
+              import.meta.env.DEV
+                ? () => {
+                    setActive("friendsTitle");
+                    setLyricsOpen(false);
+                    setDetail(null);
+                    leaveResults();
+                  }
+                : undefined
+            }
             query={draft}
             onQueryChange={onQueryChange}
             onSubmitSearch={onSubmitSearch}
@@ -3402,7 +3419,13 @@ export default function App() {
             plays its entrance (`page-*` in index.css). On the desktop the key
             never changes and the box is only a box.
           */}
-          <div key={pageKey} className={MOBILE ? PAGE_ENTRANCE[pageMove.current] : undefined}>
+          <div
+            key={pageKey}
+            // The sky has no list to give it a height: it takes the window's.
+            className={
+              MOBILE ? PAGE_ENTRANCE[pageMove.current] : friendsView ? "h-full" : undefined
+            }
+          >
             {/*
             The heading belongs to the list, and there are four screens that bring
             their own: the words, the playlist, the artist, and Home, whose
@@ -3465,6 +3488,7 @@ export default function App() {
               !mobileSearchIdle &&
               !playlistScreen &&
               !likedScreen &&
+              !friendsView &&
               !detail &&
               !(isHome && !showResults) && (
                 <motion.header
@@ -3506,6 +3530,8 @@ export default function App() {
               it always is, on the player bar.
             */
               <LyricsPanel {...desktopLyrics} />
+            ) : friendsView ? (
+              <FriendsScreen t={t} />
             ) : showResults ? (
               results ? (
                 <SearchScreen

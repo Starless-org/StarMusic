@@ -1,6 +1,14 @@
 import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { type Friend, type FriendsAction, type FriendsView, friends } from "../lib/friends";
+import {
+  type Friend,
+  type FriendsAction,
+  type FriendsLive,
+  type FriendsView,
+  friends,
+  onFriendsLive,
+  QUIET,
+} from "../lib/friends";
 import type { StringKey } from "../lib/i18n";
 import { explain, grantConsent } from "../lib/spotify";
 import { ConsentDialog } from "./ConsentDialog";
@@ -25,12 +33,16 @@ export function FriendsScreen({ t }: { t: Record<StringKey, string> }) {
   const [asList, setAsList] = useState(false);
   const [adding, setAdding] = useState(false);
   const [sent, setSent] = useState(false);
+  const [live, setLive] = useState<FriendsLive>(QUIET);
+  const [offline, setOffline] = useState(false);
 
   const run = useCallback(async (work: () => Promise<FriendsView>) => {
     setBusy(true);
     setFailure(null);
     try {
-      setView(await work());
+      const next = await work();
+      setView(next);
+      setLive(next.live);
       return true;
     } catch (error) {
       setFailure(error);
@@ -44,6 +56,11 @@ export function FriendsScreen({ t }: { t: Record<StringKey, string> }) {
   useEffect(() => {
     void run(() => friends({ kind: "overview" }));
   }, [run]);
+
+  useEffect(() => {
+    const stop = onFriendsLive(setLive);
+    return () => void stop.then((unlisten) => unlisten());
+  }, []);
 
   const closeDialog = useCallback(() => setAsking(false), []);
   const button = (label: string, action: FriendsAction, after?: () => void) => (
@@ -68,6 +85,16 @@ export function FriendsScreen({ t }: { t: Record<StringKey, string> }) {
 
   const list = view?.friends ?? [];
   const ready = Boolean(view?.enabled && view.setUp);
+  const hidden = Boolean(view?.hidden);
+  const listening = list.filter((friend) => live.songs[friend.account]).length;
+
+  // Connecting takes a moment: only a connection that stays down is news.
+  const down = ready && !live.connected;
+  useEffect(() => {
+    if (!down) return setOffline(false);
+    const timer = setTimeout(() => setOffline(true), 4000);
+    return () => clearTimeout(timer);
+  }, [down]);
 
   const actions = (friend: Friend, close?: () => void) => (
     <>
@@ -80,7 +107,12 @@ export function FriendsScreen({ t }: { t: Record<StringKey, string> }) {
       {button(t.friendsBlock, { kind: "block", username: friend.username }, close)}
     </>
   );
-  const note = (friend: Friend) => (friend.waiting ? t.friendsWaiting : t.friendsNoActivity);
+  const note = (friend: Friend) => {
+    if (friend.waiting) return t.friendsWaiting;
+    const song = live.songs[friend.account];
+    if (!song) return t.friendsNoActivity;
+    return [song.title, song.artist].filter(Boolean).join(" · ");
+  };
 
   const addForm = (
     <AddForm
@@ -109,6 +141,7 @@ export function FriendsScreen({ t }: { t: Record<StringKey, string> }) {
           <>
             <span className="tabular text-[13px] text-ink-muted">
               {t.friendsCount} {list.length}
+              {listening > 0 && ` · ${t.friendsListeningCount} ${listening}`}
             </span>
             <fieldset aria-label={t.friendsView} className="flex gap-1">
               {[false, true].map((value) => (
@@ -133,6 +166,21 @@ export function FriendsScreen({ t }: { t: Record<StringKey, string> }) {
             </button>
           </>
         )}
+        {ready && (
+          <button
+            type="button"
+            className={hidden ? `${PILL} !bg-ink text-ground` : PILL}
+            aria-pressed={hidden}
+            onClick={() => {
+              // Shown at once and never disabled: hiding does not wait for the
+              // service, and Rust has already applied it if the rest fails.
+              setView((now) => now && { ...now, hidden: !hidden });
+              void act({ kind: "hide", on: !hidden });
+            }}
+          >
+            {t.friendsHide}
+          </button>
+        )}
         {ready && button(t.friendsRefresh, { kind: "overview" })}
       </header>
 
@@ -141,6 +189,11 @@ export function FriendsScreen({ t }: { t: Record<StringKey, string> }) {
           <span className="flex-1">{explain(failure)}</span>
           {button(t.friendsSetUp, retry)}
         </div>
+      )}
+      {ready && (hidden || offline) && (
+        <p role="status" className="text-[12.5px] text-ink-muted">
+          {hidden ? t.friendsHiddenNote : t.friendsOffline}
+        </p>
       )}
       {sent && (
         <p role="status" className="text-[12.5px] text-ink-muted">
@@ -192,6 +245,8 @@ export function FriendsScreen({ t }: { t: Record<StringKey, string> }) {
         <FriendsSky
           t={t}
           friends={list}
+          songs={live.songs}
+          hidden={hidden}
           card={(friend, close) => (
             <>
               <h2 className="truncate text-[15px] font-semibold">{friend.username}</h2>

@@ -77,7 +77,7 @@ impl Integration {
             Integration::SpotifyPlays => 1,
             Integration::DiscordPresence => 2,
             Integration::ConnectDevice => 1,
-            Integration::Friends => 1,
+            Integration::Friends => 2,
         }
     }
 

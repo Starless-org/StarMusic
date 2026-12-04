@@ -163,12 +163,13 @@ export const strings = {
     friendsDevHint: "En desarrollo. Todavía no hay un servicio publicado.",
     consentFriends: "Amigos",
     consentFriendsWhat:
-      "Tu usuario, una llave pública, a quién pides, aceptas o bloqueas, y una playlist pública en tu cuenta, llamada «Star Music friends» y un código, que prueba que eres tú.",
+      "Tu usuario, tus llaves públicas, a quién pides, aceptas o bloqueas, y una playlist pública en tu cuenta, llamada «Star Music friends» y un código, que prueba que eres tú. A tus amigos, además, el título y el artista de lo que escuchas, cifrados.",
     consentFriendsTo:
-      "Al servicio de amigos de Star Music. La playlist la puede ver cualquiera, y deja a la vista que usas Star Music.",
-    consentFriendsWhen: "Al activarlo, al abrir esta sección y con cada acción que hagas aquí.",
+      "Al servicio de amigos de Star Music. Lo que escuchas, sólo a los amigos que aceptaste: el servicio lo entrega sin poder leerlo ni guardarlo. La playlist la puede ver cualquiera, y deja a la vista que usas Star Music.",
+    consentFriendsWhen:
+      "Al activarlo, al abrir Amigos, con cada acción que hagas ahí y mientras suena música. Con «Ocultarme» dejas de mostrar lo que escuchas.",
     consentFriendsPromise:
-      "El servicio ve usuarios, quién es amigo de quién, bloqueos, tu dirección IP y las horas. No hace analítica. Al permitir declaras que tienes 16 años o más.",
+      "El servicio ve usuarios, quién es amigo de quién, bloqueos, tu dirección IP, cuándo estás conectado y las horas y el tamaño de cada mensaje. No hace analítica. Al permitir declaras que tienes 16 años o más.",
     friendsEnable: "Activar Amigos",
     friendsEmptyTitle: "Tu cielo empieza contigo",
     friendsEmptyBody:
@@ -182,6 +183,12 @@ export const strings = {
     friendsUnpin: "Soltar",
     friendsPinned: "Fijado",
     friendsNoActivity: "Sin actividad",
+    friendsListening: "Escuchando:",
+    friendsListeningCount: "Escuchando:",
+    friendsHide: "Ocultarme",
+    friendsHidden: "Oculto",
+    friendsHiddenNote: "Tus amigos no ven lo que escuchas. Tú sigues viendo a quienes lo muestran.",
+    friendsOffline: "Sin conexión con el servicio de amigos: no se ve quién está escuchando.",
     friendsAddFriend: "Agregar amigo",
     friendsAskSent: "Solicitud enviada.",
     friendsSetUpHint: "Tu cuenta de Amigos no quedó creada.",
@@ -843,13 +850,13 @@ export const strings = {
     friendsDevHint: "In development. No service is published yet.",
     consentFriends: "Friends",
     consentFriendsWhat:
-      "Your username, a public key, who you ask, accept or block, and a public playlist on your account, named “Star Music friends” plus a code, that proves it's you.",
+      "Your username, your public keys, who you ask, accept or block, and a public playlist on your account, named “Star Music friends” plus a code, that proves it's you. To your friends, also the title and artist of what you listen to, encrypted.",
     consentFriendsTo:
-      "Star Music's friends service. Anyone can see the playlist, and it shows that you use Star Music.",
+      "Star Music's friends service. What you listen to goes only to the friends you accepted: the service delivers it without being able to read or keep it. Anyone can see the playlist, and it shows that you use Star Music.",
     consentFriendsWhen:
-      "When you turn it on, when you open this section and with each thing you do here.",
+      "When you turn it on, when you open Friends, with each thing you do there and while music plays. “Hide me” stops showing what you listen to.",
     consentFriendsPromise:
-      "The service sees usernames, who is friends with whom, blocks, your IP address and times. It does no analytics. By allowing it you state that you are 16 or older.",
+      "The service sees usernames, who is friends with whom, blocks, your IP address, when you are connected, and the time and size of each message. It does no analytics. By allowing it you state that you are 16 or older.",
     friendsEnable: "Turn on Friends",
     friendsEmptyTitle: "Your sky starts with you",
     friendsEmptyBody:
@@ -863,6 +870,13 @@ export const strings = {
     friendsUnpin: "Unpin",
     friendsPinned: "Pinned",
     friendsNoActivity: "No activity",
+    friendsListening: "Listening to:",
+    friendsListeningCount: "Listening:",
+    friendsHide: "Hide me",
+    friendsHidden: "Hidden",
+    friendsHiddenNote:
+      "Your friends can't see what you listen to. You still see those who show it.",
+    friendsOffline: "No connection to the friends service: who is listening can't be seen.",
     friendsAddFriend: "Add friend",
     friendsAskSent: "Request sent.",
     friendsSetUpHint: "Your Friends account wasn't created.",

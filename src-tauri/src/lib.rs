@@ -964,6 +964,8 @@ fn sign_out(
     // Before the credentials, not after: `forget_credentials` can fail and
     // return early, and a grant must not outlive the sign-out because of it.
     consent::revoke_account_scoped();
+    #[cfg(all(debug_assertions, desktop))]
+    friends::live::stop();
     auth::forget_credentials()?;
     keycheck::clear(&app);
     // The key and the Connect pairing were the account's.
@@ -1875,6 +1877,9 @@ fn media_session(
 ) {
     // The tray's first line is the same card, smaller.
     tray::set_playing(&app, now.clone());
+    // Friends too, encrypted, and only with its own permission.
+    #[cfg(all(debug_assertions, desktop))]
+    friends::live::playing(&app, now.as_ref());
     // Discord says the same thing, from the same answer, and only with the
     // person's permission: `discord.rs` asks for it before every write.
     app.state::<discord::DiscordState>().update(now.clone());
@@ -2035,7 +2040,7 @@ async fn friends_action(
             serde_json::from_value(action).map_err(|_| "friends_refused".to_string())?;
         tauri::async_runtime::spawn_blocking(move || {
             let session = app.state::<SessionState>().ready()?;
-            let view = friends::run(&session, action)?;
+            let view = friends::run(&app, &session, action)?;
             serde_json::to_value(view).map_err(|_| "friends_refused".to_string())
         })
         .await
@@ -2087,6 +2092,10 @@ fn consent_revoke(
         // The grant is gone first, so nothing still queued can go out; then the
         // status Discord is showing is cleared and the pipe closed.
         discord.stop();
+    }
+    #[cfg(all(debug_assertions, desktop))]
+    if integration == consent::Integration::Friends {
+        friends::live::stop();
     }
     Ok(consent::status())
 }

@@ -248,7 +248,7 @@ What that means concretely:
 
 ## The Friends sky
 
-Approved by the user on 4 December 2026 on [`docs/prototypes/friends-constellation.html`](docs/prototypes/friends-constellation.html); **built in development builds, without activity yet** (`FriendsSky.tsx`): every friend is still a quiet star, and the shooting star and the comet wait for phase 4. A first version drew circles joined to the centre by spokes, and it was rejected: it looked tidy and read as a network diagram, not as stars.
+Approved by the user on 4 December 2026 on [`docs/prototypes/friends-constellation.html`](docs/prototypes/friends-constellation.html); **built in development builds** (`FriendsSky.tsx`): stars shine with what a friend plays; the shooting star and the comet wait for phase 4. A hidden person sees their own star dim, and says so. A first version drew circles joined to the centre by spokes, and it was rejected: it looked tidy and read as a network diagram, not as stars.
 
 - **A friend is a star**: a point of light with four rays and a name. No circle, no avatar in the sky; the picture belongs on the card that opens from it.
 - **Brightness is the state.** Listening: bigger core, long rays, a warm halo with a little of the accent, and the song under the name. Otherwise small and faint, with no reason given.

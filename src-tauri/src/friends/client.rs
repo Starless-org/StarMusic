@@ -1,8 +1,14 @@
-//! Lo que sale hacia el servicio de amigos. **Todo sale por [`send`].**
+//! Lo que sale hacia el servicio de amigos. **Todo sale por [`send`] o, con la
+//! conexión abierta, por [`frame`] y [`ping`]**, y las tres preguntan el permiso.
 
+use std::io::ErrorKind;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use serde_json::Value;
+use tungstenite::client::IntoClientRequest;
+use tungstenite::stream::MaybeTlsStream;
+use tungstenite::{Message, WebSocket};
 
 use super::identity::{self, Identity};
 use crate::consent::{self, Integration};
@@ -37,6 +43,119 @@ pub fn send(
     transport(&base()?, identity, method, path, body)
 }
 
+pub type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
+
+/// Por qué no vino un mensaje.
+pub enum Quiet {
+    /// Nada que leer, pero algo llegó: la conexión sigue.
+    Alive,
+    Closed,
+}
+
+/// Abrir la conexión en vivo, firmada como cualquier petición.
+pub fn open_live(identity: &Identity) -> Result<Socket, String> {
+    if !consent::granted(Integration::Friends) {
+        return Err("friends_off".to_string());
+    }
+    connect(&base()?, identity)
+}
+
+fn connect(base: &str, identity: &Identity) -> Result<Socket, String> {
+    const PATH: &str = "/v1/live";
+    let unreachable = || "friends_unreachable".to_string();
+    // `https` queda en `wss`, y `http` en `ws`.
+    let url = format!("{}{PATH}", base.replacen("http", "ws", 1));
+    let mut request = url.into_client_request().map_err(|_| unreachable())?;
+    let host = request.uri().host().ok_or_else(unreachable)?.to_string();
+    let port = request
+        .uri()
+        .port_u16()
+        .unwrap_or(if base.starts_with("https") { 443 } else { 80 });
+    for (name, value) in headers(identity, "GET", PATH, "") {
+        request
+            .headers_mut()
+            .insert(name, value.parse().map_err(|_| unreachable())?);
+    }
+    let address = (host.as_str(), port)
+        .to_socket_addrs()
+        .ok()
+        .and_then(|mut found| found.next())
+        .ok_or_else(unreachable)?;
+    let limit = Duration::from_secs(10);
+    let stream = TcpStream::connect_timeout(&address, limit).map_err(|_| unreachable())?;
+    stream
+        .set_read_timeout(Some(limit))
+        .and_then(|()| stream.set_write_timeout(Some(limit)))
+        .map_err(|_| unreachable())?;
+    // Una redirección no se sigue: llega aquí como un error.
+    let (socket, _) = tungstenite::client_tls(request, stream).map_err(|_| unreachable())?;
+    let tcp = match socket.get_ref() {
+        MaybeTlsStream::Plain(stream) => stream,
+        MaybeTlsStream::NativeTls(stream) => stream.get_ref(),
+        _ => return Err(unreachable()),
+    };
+    // Corta, para que el hilo vuelva a preguntar el permiso y lo que suena.
+    tcp.set_read_timeout(Some(Duration::from_millis(200)))
+        .map_err(|_| unreachable())?;
+    Ok(socket)
+}
+
+/// Mandar una trama por la conexión abierta. **Aquí sale el byte.**
+pub fn frame(socket: &mut Socket, value: &Value) -> Result<(), ()> {
+    if !consent::granted(Integration::Friends) {
+        return Err(());
+    }
+    write(socket, value)
+}
+
+fn write(socket: &mut Socket, value: &Value) -> Result<(), ()> {
+    socket.send(Message::text(value.to_string())).map_err(|_| ())
+}
+
+pub fn ping(socket: &mut Socket) -> Result<(), ()> {
+    if !consent::granted(Integration::Friends) {
+        return Err(());
+    }
+    socket.send(Message::Ping(Vec::new().into())).map_err(|_| ())
+}
+
+/// Lo siguiente que llegó, esperando como mucho una vuelta.
+pub fn read(socket: &mut Socket) -> Result<Option<Value>, Quiet> {
+    match socket.read() {
+        Ok(Message::Text(text)) => Ok(serde_json::from_str(text.as_str()).ok()),
+        Ok(Message::Close(_)) => Err(Quiet::Closed),
+        Ok(_) => Err(Quiet::Alive),
+        Err(tungstenite::Error::Io(e))
+            if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+        {
+            Ok(None)
+        }
+        Err(_) => Err(Quiet::Closed),
+    }
+}
+
+/// Los encabezados de una petición firmada.
+fn headers(
+    identity: &Identity,
+    method: &str,
+    path: &str,
+    body: &str,
+) -> [(&'static str, String); 5] {
+    let time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default();
+    let nonce = identity::encode(&rand::random::<[u8; 16]>());
+    let signature = identity.sign(method, path, time, &nonce, body);
+    [
+        ("x-sm-key", identity.public_key()),
+        ("x-sm-account", identity.account()),
+        ("x-sm-time", time.to_string()),
+        ("x-sm-nonce", nonce),
+        ("x-sm-signature", signature),
+    ]
+}
+
 /// La petición firmada. Privada: la única puerta desde fuera es [`send`].
 fn transport(
     base: &str,
@@ -46,12 +165,7 @@ fn transport(
     body: Option<Value>,
 ) -> Result<Value, String> {
     let body = body.map(|value| value.to_string()).unwrap_or_default();
-    let time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or_default();
-    let nonce = identity::encode(&rand::random::<[u8; 16]>());
-    let signature = identity.sign(method, path, time, &nonce, &body);
+    let signed = headers(identity, method, path, &body);
 
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
@@ -67,12 +181,9 @@ fn transport(
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(body),
     };
-    let response = request
-        .header("x-sm-key", identity.public_key())
-        .header("x-sm-account", identity.account())
-        .header("x-sm-time", time.to_string())
-        .header("x-sm-nonce", nonce)
-        .header("x-sm-signature", signature)
+    let response = signed
+        .into_iter()
+        .fold(request, |request, (name, value)| request.header(name, value))
         .send()
         .map_err(|_| "friends_unreachable".to_string())?;
     let status = response.status();
@@ -110,6 +221,7 @@ fn refusal(reason: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::friends::crypto::Crypto;
     use serde_json::json;
 
     #[test]
@@ -119,11 +231,12 @@ mod tests {
     }
 
     /// Contra el servicio local, con llaves de usar y tirar:
-    /// `bun run friends:dev` y `cargo test --lib friends -- --ignored`.
+    /// `bun run friends:dev` y `cargo test --lib friends -- --ignored`. Con otro
+    /// puerto, `PORT` allá y `STAR_MUSIC_FRIENDS_SERVICE` aquí.
     #[test]
     #[ignore]
     fn the_app_and_the_local_service_understand_each_other() {
-        let base = "http://127.0.0.1:8787";
+        let base = &base().expect("dirección");
         let proof = "1I0vuVi1AbCdEfGhIjKlMn";
         let (ana, leo) = (Identity::generate(), Identity::generate());
         let names = (
@@ -143,6 +256,53 @@ mod tests {
         call(&ana, "POST", "/v1/friends/confirm", Some(json!({"account": leo.account()})));
         let state = call(&ana, "GET", "/v1/state", None);
         assert_eq!(state["friends"][0]["status"], "friends");
+        // En vivo y cifrado, por el socket de verdad.
+        let mut crypto = (Crypto::open(&ana, None), Crypto::open(&leo, None));
+        let bundle = crypto.1.bundle(&leo, crate::friends::crypto::BATCH);
+        call(&leo, "POST", "/v1/keys", Some(bundle));
+        crypto.1.published();
+        let claimed = call(
+            &ana,
+            "POST",
+            "/v1/keys/claim",
+            Some(json!({"account": leo.account()})),
+        );
+        crypto
+            .0
+            .start(&leo.account(), &leo.public_key(), &claimed)
+            .expect("llaves firmadas");
+        let mut theirs = connect(base, &leo).expect("leo conecta");
+        let mut mine = connect(base, &ana).expect("ana conecta");
+        let next = |socket: &mut Socket, kind: &str| {
+            for _ in 0..50 {
+                if let Ok(Some(message)) = read(socket)
+                    && message["type"] == kind
+                {
+                    return message;
+                }
+            }
+            panic!("no llegó {kind}");
+        };
+        next(&mut theirs, "online");
+        let sent = crypto
+            .0
+            .encrypt(&ana, &leo.account(), "Marea baja")
+            .expect("cifra");
+        write(&mut mine, &sent).expect("sale");
+        let got = next(&mut theirs, "message");
+        let introduced = serde_json::from_value(got["identity"].clone()).ok();
+        let plain = crypto.1.decrypt(
+            &ana.account(),
+            &ana.public_key(),
+            got["kind"].as_u64().expect("tipo"),
+            got["data"].as_str().expect("datos"),
+            introduced.as_ref(),
+        );
+        assert_eq!(plain.as_deref(), Some("Marea baja"));
+        // Cerrar apaga la estrella del otro lado.
+        mine.close(None).expect("cierra");
+        let _ = mine.flush();
+        next(&mut theirs, "offline");
         for who in [&ana, &leo] {
             call(who, "POST", "/v1/account/delete", None);
         }

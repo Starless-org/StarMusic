@@ -130,6 +130,11 @@ librespot-oauth = "0.8"
 # Amigos (`friends/`): la llave que firma cada petición y las huellas. `sha2` y
 # `base64` ya estaban en el árbol; `ed25519-dalek` es lo nuevo.
 ed25519-dalek = "2"
+# Amigos: lo que se escucha viaja cifrado de extremo a extremo con Olm
+# (`docs/friends.md`, sección 4), y wss:// para cuando el servicio se publique.
+# `tungstenite` ya estaba arriba; aquí sólo se le pide TLS.
+vodozemac = "0.12"
+tungstenite = { version = "0.28", default-features = false, features = ["handshake", "native-tls"] }
 sha2 = "0.11"
 base64 = "0.23"
 reqwest = { version = "0.12", default-features = false, features = ["default-tls"] }

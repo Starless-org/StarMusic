@@ -1,4 +1,4 @@
-//! Amigos (`docs/plans/friends.md`), fase 2. **Sólo en builds de desarrollo**
+//! Amigos (`docs/plans/friends.md`), fases 2 y 3. **Sólo en builds de desarrollo**
 //! hasta la fase 7: no hay servicio desplegado y faltan protecciones.
 //!
 //! Rust es dueño de la llave, del permiso y de la red. El webview pide una acción
@@ -9,16 +9,21 @@
 //! sesión.** Lo que no pasa la prueba no se muestra con el nombre de nadie.
 
 mod client;
+mod crypto;
+mod engine;
 mod identity;
+pub mod live;
 mod vault;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use librespot_core::Session;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tauri::{AppHandle, Manager};
 
 use crate::consent::{self, Integration};
 use identity::Identity;
@@ -39,6 +44,8 @@ pub enum Action {
     Unblock { username: String },
     /// Fijar o soltar a un amigo. Es de este equipo: no sale nada.
     Pin { account: String, on: bool },
+    /// Dejar de mostrar lo que suena, sin dejar de ver a los demás.
+    Hide { on: bool },
     Export,
     DeleteAccount,
 }
@@ -57,6 +64,9 @@ pub struct View {
     friends: Vec<Friend>,
     blocked: Vec<String>,
     export: Option<String>,
+    hidden: bool,
+    /// Lo que se sabe en vivo: si hay conexión y quién suena.
+    live: live::Snapshot,
 }
 
 #[derive(Debug, Serialize)]
@@ -127,6 +137,8 @@ struct Local {
     /// aquello son llaves, esto es una preferencia de la persona.
     #[serde(default)]
     close: Vec<String>,
+    #[serde(default)]
+    hidden: bool,
 }
 
 /// Cuántos amigos pueden formar la constelación.
@@ -276,6 +288,7 @@ fn set_up(session: &Session, username: &str, local: &mut Local) -> Result<Identi
 }
 
 fn overview(
+    app: &AppHandle,
     session: &Session,
     username: &str,
     identity: &Identity,
@@ -304,6 +317,7 @@ fn overview(
     // no se pudo verificar conserva su lugar.
     let known: Vec<String> = state.friends.iter().map(|r| r.peer.account.clone()).collect();
     local.forget_strangers(&known);
+    let mut listening = BTreeMap::new();
     for relation in state.friends {
         let peer = relation.peer;
         match verify(session, local, &peer) {
@@ -311,6 +325,10 @@ fn overview(
                 if relation.status == "confirm" {
                     post(identity, "/v1/friends/confirm", json!({ "account": peer.account }))?;
                     view.outgoing.retain(|name| name != &peer.username);
+                }
+                // Sólo con la amistad cerrada y la llave comprobada.
+                if relation.status != "waiting" {
+                    listening.insert(peer.account.clone(), peer.public_key.clone());
                 }
                 view.friends.push(Friend {
                     waiting: relation.status == "waiting",
@@ -328,6 +346,15 @@ fn overview(
         }
     }
     save(username, local)?;
+    live::ensure(
+        app,
+        &identity.secret(),
+        folder(username).ok(),
+        listening,
+        local.hidden,
+    );
+    view.hidden = local.hidden;
+    view.live = live::snapshot();
     Ok(view)
 }
 
@@ -335,7 +362,7 @@ fn overview(
 static TURN: Mutex<()> = Mutex::new(());
 
 /// Bloqueante: habla con Spotify y con el servicio.
-pub fn run(session: &Session, action: Action) -> Result<View, String> {
+pub fn run(app: &AppHandle, session: &Session, action: Action) -> Result<View, String> {
     let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let username = session.username();
     if !consent::granted(Integration::Friends) {
@@ -350,7 +377,7 @@ pub fn run(session: &Session, action: Action) -> Result<View, String> {
     let mut local = load(&username);
     if matches!(action, Action::SetUp) {
         let identity = set_up(session, &username, &mut local)?;
-        return overview(session, &username, &identity, &mut local);
+        return overview(app, session, &username, &identity, &mut local);
     }
     let key = account_key(&username);
     let Some(identity) = vault::read(&key).filter(|_| local.registered) else {
@@ -398,14 +425,21 @@ pub fn run(session: &Session, action: Action) -> Result<View, String> {
             post(&identity, "/v1/blocks/remove", json!({ "username": name }))?;
         }
         Action::Pin { account, on } => local.pin(&account, on)?,
+        Action::Hide { on } => {
+            local.hidden = on;
+            // Antes que cualquier pedido: ocultarse no espera a la red.
+            live::set_hidden(on);
+            save(&username, &local)?;
+        }
         Action::Export => {
             let data = client::send(&identity, "GET", "/v1/export", None)?;
-            let mut view = overview(session, &username, &identity, &mut local)?;
+            let mut view = overview(app, session, &username, &identity, &mut local)?;
             view.export = serde_json::to_string_pretty(&data).ok();
             return Ok(view);
         }
         Action::DeleteAccount => {
             post(&identity, "/v1/account/delete", json!({}))?;
+            live::stop();
             vault::delete(&key);
             if let Ok(dir) = folder(&username) {
                 let _ = std::fs::remove_dir_all(dir);
@@ -418,7 +452,30 @@ pub fn run(session: &Session, action: Action) -> Result<View, String> {
         }
     }
     save(&username, &local)?;
-    overview(session, &username, &identity, &mut local)
+    overview(app, session, &username, &identity, &mut local)
+}
+
+static WAKING: AtomicBool = AtomicBool::new(false);
+
+/// Volver a mirar quiénes son los amigos, aparte y sin pantalla: así se abre la
+/// conexión al empezar a sonar música, y se comprueba a quien llega.
+pub fn wake(app: AppHandle) {
+    if WAKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("friends-wake".to_string())
+        .spawn(move || {
+            if let Ok(session) = app.state::<crate::SessionState>().ready()
+                && let Err(code) = run(&app, &session, Action::Overview)
+            {
+                log::debug!("amigos: no se pudo mirar la lista ({code})");
+            }
+            WAKING.store(false, Ordering::SeqCst);
+        });
+    if spawned.is_err() {
+        WAKING.store(false, Ordering::SeqCst);
+    }
 }
 
 #[cfg(test)]

@@ -152,8 +152,12 @@ gh pr create --base develop --title "fix(settings): keep the button enabled afte
 ```bash
 git switch develop
 git pull origin develop
-git branch -d fix/configuration-button
+git branch -D fix/configuration-button
 ```
+
+Va `-D` y no `-d` porque el squash crea un commit nuevo en `develop`: los commits
+de tu rama nunca entran, así que git cree que tiene trabajo sin mergear y `-d`
+se niega a borrarla. Comprueba que el PR esté mergeado antes de borrarla.
 
 Si hiciste rebase de una rama que ya estaba empujada, actualízala con
 `git push --force-with-lease`, nunca con un `--force` pelado. Eso se hace sólo
@@ -572,8 +576,12 @@ gh pr create --base develop --title "fix(settings): keep the button enabled afte
 ```bash
 git switch develop
 git pull origin develop
-git branch -d fix/configuration-button
+git branch -D fix/configuration-button
 ```
+
+It is `-D` and not `-d` because the squash creates a new commit on `develop`:
+your branch's commits never land there, so git thinks it has unmerged work and
+`-d` refuses to delete it. Check that the PR is merged before deleting it.
 
 If you rebased a branch that was already pushed, update it with
 `git push --force-with-lease`, never with a bare `--force`. That is only ever

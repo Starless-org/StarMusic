@@ -1360,13 +1360,10 @@ pub fn lyrics(session: &Session, track_id: &str) -> Result<Lyrics, String> {
     Ok(Lyrics { synced, lines })
 }
 
-/// La búsqueda, por ahora de canciones.
+/// La búsqueda de canciones, y sólo de canciones.
 ///
-/// El cliente de Spotify abre la búsqueda por esta misma URI y devuelve un
-/// context. El menú bajo el campo ya sólo muestra canciones, así que una lista
-/// sola es lo que la pantalla pide hoy; álbumes, artistas y playlists quedan
-/// para cuando la app los necesite de verdad, porque tampoco está escrito qué
-/// context devuelve cada tipo.
+/// Es la del menú bajo el campo y el respaldo de la búsqueda completa
+/// (`search.rs`), que es la que trae artistas, álbumes y playlists.
 pub fn search_tracks(session: &Session, query: &str) -> Result<Vec<Track>, String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
@@ -2964,6 +2961,10 @@ mod jamlist;
 
 /// Los eventos que hacen que una canción escuchada cuente en la cuenta.
 pub mod plays;
+
+/// La búsqueda con artistas, álbumes y playlists, y las canciones de un álbum.
+mod search;
+pub use search::{album_tracks, search_all};
 
 #[cfg(debug_assertions)]
 pub use probe::{

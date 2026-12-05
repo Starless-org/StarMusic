@@ -34,6 +34,10 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### New / Nuevo
 
+- **La búsqueda se puede filtrar.** Los resultados traen ahora canciones, artistas, álbumes y playlists, con pastillas para ver sólo lo que buscas. Cada artista, álbum o playlist se abre en su propia pantalla. Si buscas un artista, aparece primero con sus canciones; en cualquier otra búsqueda van primero las canciones y después las playlists. / **Search can be filtered.** Results now bring songs, artists, albums and playlists, with pills to show only what you are after. Every artist, album or playlist opens on its own page. Searching for an artist puts them first with their songs; any other search leads with songs, then playlists.
+
+- **Tus búsquedas recientes quedan a mano.** Las últimas 10 canciones que buscaste y reprodujiste aparecen al tocar el buscador vacío. Una búsqueda en la que no reproduces nada no se guarda, y la lista queda sólo en este equipo. / **Your recent searches stay close.** The last 10 songs you searched for and played show up when you open the empty search field. A search where you play nothing is not kept, and the list stays on this computer.
+
 - **Puedes eliminar playlists y cambiarles el nombre con clic derecho.** En el menú de una playlist, "Eliminar playlist" la quita de tu biblioteca después de confirmarlo; en una de otra persona dice "Quitar de tu biblioteca". Y "Editar los detalles" ahora también está al hacer clic derecho en la barra lateral y en Inicio. / **You can delete playlists and rename them with a right-click.** In a playlist's menu, "Delete playlist" takes it out of your library after you confirm; on somebody else's it says "Remove from your library". And "Edit details" is now also there when you right-click in the sidebar and on Home.
 
 - **Puedes elegir el color de la app.** En Ajustes → Personalización, "Color de la app" tiñe el fondo, el vidrio y la luz de atrás con el tono que quieras. El texto se sigue leyendo igual con cualquiera, y "Neutro" vuelve al de siempre. / **You can choose the app's colour.** In Settings → Customisation, "App colour" tints the background, the glass and the light behind it with any hue. Text stays just as readable with any of them, and "Neutral" brings back the usual one.
@@ -41,6 +45,10 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - **La portada de Me gusta es tuya.** Pulsa la portada de la lista, o ve a Ajustes, y elige uno de seis diseños o una foto tuya. La que viene es un corazón sólido sobre el color principal. Se guarda en este equipo y no cambia nada en tu cuenta. / **The Liked Songs cover is yours.** Press the list's artwork, or go to Settings, and pick one of six designs or a photo of yours. The default is a solid heart on the main colour. It is saved on this computer and changes nothing on your account.
 
 ### Fixed / Corregido
+
+- **Los álbumes muestran todas sus canciones, en el orden del disco.** Antes sólo aparecían las que salían al buscar el nombre del álbum. / **Albums show all their songs, in the record's order.** Before, only the ones that came up when searching the album's name appeared.
+
+- **Abrir un artista desde Inicio o desde los resultados ahora lo muestra.** Antes la pantalla no cambiaba. / **Opening an artist from Home or from the results now shows it.** The screen used to stay as it was.
 
 - **"Canciones que te gustan" aparece primero en todos los menús para agregar una canción.** Antes sólo estaba en la barra de reproducción: desde el menú de una canción no había cómo guardarla. / **"Liked Songs" comes first in every menu for adding a song.** It used to be only in the player bar: from a song's own menu there was no way to save it.
 

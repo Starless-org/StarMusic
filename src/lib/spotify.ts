@@ -2141,12 +2141,32 @@ export function usePlaylistTracks(playlistId: string | null) {
  * intermediate string is a cache nobody benefits from. So the menu calls this
  * behind a debounce and the results screen calls it from Enter.
  *
- * It answers with songs and only songs: the search parser on the other side drops
- * the type of whatever it matched, so asking again for albums, artists or
- * playlists would return the same songs under a different heading.
+ * This one answers with songs only, which is all the menu shows. The results
+ * screen asks `searchEverything`.
  */
 export async function runSearch(query: string): Promise<Track[]> {
   return invoke<Track[]>("search_tracks", { query });
+}
+
+/** A found artist, album or playlist: what one card draws. */
+export type SearchEntry = {
+  id: string;
+  name: string;
+  images: Image[];
+  /** An album's artists or a playlist's owner. */
+  detail: string | null;
+};
+
+export type SearchResults = {
+  tracks: Track[];
+  artists: SearchEntry[];
+  albums: SearchEntry[];
+  playlists: SearchEntry[];
+};
+
+/** The results screen's question: every section at once. */
+export async function searchEverything(query: string): Promise<SearchResults> {
+  return invoke<SearchResults>("search_all", { query });
 }
 
 /**
@@ -2190,32 +2210,16 @@ export function useArtistSongs(artist: Artist | null) {
   return { ...query, tracks };
 }
 
-/**
- * One album's songs — the same bargain as [`useArtistSongs`](src/lib/spotify.ts),
- * and for the same reason.
- *
- * Searched by the album's name and then filtered on the album **id**, because a
- * name is not an identity: "Greatest Hits" is thousands of records, and matching
- * on it would hand somebody a shelf of songs from bands they have never heard of.
- * The id is the one thing that cannot be confused with another album.
- *
- * So the heading on that page is what this app finds, not "Every song", and the
- * count is the count of what came back rather than a track total nobody counted.
- */
+/** One album's songs, in the record's own order. */
 export function useAlbumSongs(album: Album | null) {
   const query = useQuery({
     queryKey: keys.albumSongs(album?.id ?? ""),
-    queryFn: () => runSearch(album?.name ?? ""),
-    enabled: Boolean(album?.name),
+    queryFn: () => invoke<Track[]>("album_tracks", { albumId: album?.id ?? "" }),
+    enabled: Boolean(album?.id),
     staleTime: PLAYLIST_STALE_MS,
   });
 
-  const tracks = useMemo(() => {
-    if (!album) return [];
-    return (query.data ?? []).filter((track) => track.album?.id === album.id);
-  }, [query.data, album]);
-
-  return { ...query, tracks };
+  return { ...query, tracks: query.data ?? [] };
 }
 
 /**

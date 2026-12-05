@@ -17,6 +17,8 @@ type TopBarProps = {
   onSubmitSearch: () => void;
   onPickSuggestion: (track: Track) => void;
   suggestions: Track[];
+  /** Searched and played before, newest first. */
+  recent: Track[];
   /** Songs the current query returned, or `null` while still unknown. */
   suggestionCount: number | null;
   searching: boolean;
@@ -64,6 +66,7 @@ export function TopBar({
   onSubmitSearch,
   onPickSuggestion,
   suggestions,
+  recent,
   suggestionCount,
   searching,
   searchError,
@@ -77,11 +80,14 @@ export function TopBar({
 
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  /** `-1` is "no row"; `suggestions.length` is the "see all" row. */
+  /** `-1` is "no row"; with a query, `suggestions.length` is the "see all" row. */
   const [highlight, setHighlight] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const allIndex = suggestions.length;
+  const empty = query.trim().length === 0;
+  const rows = empty ? recent : suggestions;
+  // The recent list has no "see all" row under it.
+  const allIndex = empty ? recent.length - 1 : suggestions.length;
 
   // Typing starts a new question, so the previous answer's highlight means
   // nothing: it would point at a row that is now a different song. Adjusting
@@ -97,8 +103,15 @@ export function TopBar({
   const trimmed = query.trim();
   // Open as soon as there is anything typed, including a single character: the
   // menu then owns the "not enough yet" message instead of the field eating the
-  // keystroke in silence.
-  const menuOpen = focused && !dismissed && trimmed.length > 0;
+  // keystroke in silence. Empty, it opens only if there is something to recall.
+  const menuOpen = focused && !dismissed && (!empty || recent.length > 0);
+
+  /** A pick answers the question, so the menu gets out of the way. */
+  const pick = (track: Track) => {
+    onPickSuggestion(track);
+    setHighlight(-1);
+    setDismissed(true);
+  };
 
   /**
    * Close when focus leaves the control *and* the menu together.
@@ -141,8 +154,8 @@ export function TopBar({
     if (event.key !== "Enter") return;
 
     event.preventDefault();
-    const picked = suggestions[highlight];
-    if (highlight >= 0 && picked) onPickSuggestion(picked);
+    const picked = rows[highlight];
+    if (highlight >= 0 && picked) pick(picked);
     else if (trimmed.length >= MIN_QUERY_LENGTH) onSubmitSearch();
     setHighlight(-1);
     setDismissed(true);
@@ -273,7 +286,11 @@ export function TopBar({
             type="search"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
-            onFocus={() => setFocused(true)}
+            onFocus={() => {
+              setFocused(true);
+              setDismissed(false);
+            }}
+            onClick={() => setDismissed(false)}
             onKeyDown={onKeyDown}
             placeholder={t.searchPlaceholder}
             aria-label={t.searchPlaceholder}
@@ -361,12 +378,13 @@ export function TopBar({
             t={t}
             query={trimmed}
             suggestions={suggestions}
+            recent={recent}
             count={suggestionCount}
             loading={searching}
             error={searchError}
             highlighted={highlight}
             onHighlight={setHighlight}
-            onPick={onPickSuggestion}
+            onPick={pick}
             onSeeAll={onSubmitSearch}
           />
         )}

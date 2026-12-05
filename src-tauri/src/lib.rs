@@ -1051,6 +1051,8 @@ spclient_command!(my_playlists, spclient::playlists, Vec<Playlist>);
 spclient_command!(liked_tracks, spclient::liked_tracks, Vec<Track>);
 spclient_command!(playlist_tracks, spclient::playlist_tracks, Vec<Track>, playlist_id: String);
 spclient_command!(search_tracks, spclient::search_tracks, Vec<Track>, query: String);
+spclient_command!(search_all, spclient::search_all, models::SearchResults, query: String);
+spclient_command!(album_tracks, spclient::album_tracks, Vec<Track>, album_id: String);
 spclient_command!(lyrics, spclient::lyrics, Lyrics, track_id: String);
 
 // El jam: la sesión compartida.
@@ -2568,6 +2570,8 @@ pub fn run() {
             liked_tracks,
             playlist_tracks,
             search_tracks,
+            search_all,
+            album_tracks,
             lyrics,
             dj_mix,
             dj_more,

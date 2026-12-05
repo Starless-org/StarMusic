@@ -19,9 +19,7 @@ type AddToPlaylistButtonProps = {
  * **It reuses the track row's picker and nothing else of its menu.** The row's
  * three dots carry go-to-artist, queue and copy-link, none of which the bar
  * needs; the picker is the part that writes, and it already knows the account's
- * playlists, the new-playlist door and the confirmation. `withLiked` adds the
- * one door a row has no need of, because a row lives inside a list that is
- * already Liked Songs or is not.
+ * playlists, Liked Songs, the new-playlist door and the confirmation.
  *
  * **The panel is a leaf**, like every `MenuPanel`: it floats over the bar but
  * its React parent is the bar, whose clicks (the phone's mini opens the full
@@ -61,7 +59,6 @@ export function AddToPlaylistButton({ t, track, onNewPlaylist }: AddToPlaylistBu
         <PlaylistPicker
           t={t}
           track={track}
-          withLiked
           onDone={() => setOpen(false)}
           onNewPlaylist={(picked) => {
             setOpen(false);

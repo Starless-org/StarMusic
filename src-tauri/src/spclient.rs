@@ -1599,6 +1599,17 @@ pub fn add_to_playlist(session: &Session, playlist_id: &str, track_id: &str) -> 
     Ok(())
 }
 
+/// El tipo que habla el servicio de colección, de ida y de vuelta.
+const COLLECTION_TYPE: &str = "application/vnd.collection-v2.spotify.proto";
+
+fn collection_headers() -> reqwest::header::HeaderMap {
+    let value = reqwest::header::HeaderValue::from_static(COLLECTION_TYPE);
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert(reqwest::header::CONTENT_TYPE, value.clone());
+    headers.insert(reqwest::header::ACCEPT, value);
+    headers
+}
+
 /// Guarda una canción en "Canciones que te gustan".
 ///
 /// **No es una playlist y no usa el camino de las playlists.** Las canciones
@@ -1609,10 +1620,12 @@ pub fn add_to_playlist(session: &Session, playlist_id: &str, track_id: &str) -> 
 /// `proto/` pero no compila). Son cuatro campos, así que se codifica a mano en
 /// vez de agregar el `.proto` a un build.
 ///
-/// **Sin medir contra una cuenta todavía.** El camino y la forma salen del
-/// proto del cliente; a diferencia de las playlists, nadie capturó esta
-/// escritura. Si el servicio la rechaza, el fallo vuelve como `like_failed`
-/// y el log trae el cuerpo, como en `send_changes`.
+/// **El `Content-Type` es el del servicio de colección, no el de protobuf.**
+/// Esta escritura salió con `application/x-protobuf`, sacado sólo del proto y
+/// sin medirla, y en una cuenta real contestaba que no se pudo guardar. El tipo
+/// propio es el que manda go-librespot sobre este mismo camino
+/// (devgianlu/go-librespot#403). Si el servicio rechaza el pedido, el fallo
+/// vuelve como `like_failed` y el log trae el cuerpo, como en `send_changes`.
 ///
 /// `added_at` va en **segundos** (es un `int32`), no en milisegundos como el
 /// timestamp de una playlist.
@@ -1646,17 +1659,12 @@ pub fn like_track(session: &Session, track_id: &str) -> Result<(), String> {
     let printable = hex_without_account(&body, &username);
     let owned = session.clone();
     call(session, async move {
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert(
-            reqwest::header::CONTENT_TYPE,
-            reqwest::header::HeaderValue::from_static("application/x-protobuf"),
-        );
         owned
             .spclient()
             .request(
                 &reqwest::Method::POST,
                 "/collection/v2/write",
-                Some(headers),
+                Some(collection_headers()),
                 Some(&body),
             )
             .await
@@ -2874,9 +2882,19 @@ pub use probe::{
 
 #[cfg(test)]
 mod tests {
+    use super::collection_headers;
     use super::jam_command_body;
     use super::new_playlist_id;
     use librespot_core::SpotifyId;
+
+    /// Con `application/x-protobuf` no se podía guardar ningún Me gusta.
+    #[test]
+    fn the_collection_write_speaks_the_collection_type() {
+        let headers = collection_headers();
+        for name in [reqwest::header::CONTENT_TYPE, reqwest::header::ACCEPT] {
+            assert_eq!(headers[name], "application/vnd.collection-v2.spotify.proto");
+        }
+    }
 
     /// El comando del jam tiene que llevar `endpoint`, no `type`.
     ///

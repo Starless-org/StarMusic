@@ -40,6 +40,10 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed / Corregido
 
+- **"Canciones que te gustan" aparece primero en todos los menús para agregar una canción.** Antes sólo estaba en la barra de reproducción: desde el menú de una canción no había cómo guardarla. / **"Liked Songs" comes first in every menu for adding a song.** It used to be only in the player bar: from a song's own menu there was no way to save it.
+
+- **Guardar una canción en las que te gustan vuelve a funcionar.** El botón contestaba "No se pudo guardar la canción en las que te gustan" porque el pedido salía en un formato que Spotify no acepta. / **Saving a song to Liked Songs works again.** The button answered "Couldn't save the song to Liked Songs" because the request went out in a format Spotify does not accept.
+
 - **La ventana sólo ejecuta el código de la app y sólo carga las imágenes que necesita.** Si alguna vez un texto que viene de afuera —el nombre de una playlist o de alguien en un jam— lograra colarse como código, no podría correr ni mandar datos a ningún lado. No cambia nada de lo que ves. / **The window only runs the app's own code and only loads the images it needs.** If text that comes from outside —the name of a playlist or of someone in a jam— ever managed to slip in as code, it could not run or send data anywhere. Nothing you see changes.
 
 ## [0.8.0] - 2026-12-03

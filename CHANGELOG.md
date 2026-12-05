@@ -34,6 +34,8 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### New / Nuevo
 
+- **Puedes eliminar playlists y cambiarles el nombre con clic derecho.** En el menú de una playlist, "Eliminar playlist" la quita de tu biblioteca después de confirmarlo; en una de otra persona dice "Quitar de tu biblioteca". Y "Editar los detalles" ahora también está al hacer clic derecho en la barra lateral y en Inicio. / **You can delete playlists and rename them with a right-click.** In a playlist's menu, "Delete playlist" takes it out of your library after you confirm; on somebody else's it says "Remove from your library". And "Edit details" is now also there when you right-click in the sidebar and on Home.
+
 - **Puedes elegir el color de la app.** En Ajustes → Personalización, "Color de la app" tiñe el fondo, el vidrio y la luz de atrás con el tono que quieras. El texto se sigue leyendo igual con cualquiera, y "Neutro" vuelve al de siempre. / **You can choose the app's colour.** In Settings → Customisation, "App colour" tints the background, the glass and the light behind it with any hue. Text stays just as readable with any of them, and "Neutral" brings back the usual one.
 
 - **La portada de Me gusta es tuya.** Pulsa la portada de la lista, o ve a Ajustes, y elige uno de seis diseños o una foto tuya. La que viene es un corazón sólido sobre el color principal. Se guarda en este equipo y no cambia nada en tu cuenta. / **The Liked Songs cover is yours.** Press the list's artwork, or go to Settings, and pick one of six designs or a photo of yours. The default is a solid heart on the main colour. It is saved on this computer and changes nothing on your account.

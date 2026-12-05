@@ -45,8 +45,8 @@ use librespot_protocol::metadata::Track as TrackMessage;
 use librespot_protocol::playlist4_external::{
     Add, ChangeInfo, Delta, Item, ItemAttributes, ItemAttributesPartialState, ListAttributeKind,
     ListAttributes, ListAttributesPartialState, ListChanges, Op, RegisterPlaylistImageRequest,
-    RegisterPlaylistImageResponse, SelectedListContent, UpdateItemAttributes, UpdateListAttributes,
-    op,
+    RegisterPlaylistImageResponse, Rem, SelectedListContent, UpdateItemAttributes,
+    UpdateListAttributes, op,
 };
 use protobuf::{EnumOrUnknown, Message, MessageField};
 
@@ -622,7 +622,9 @@ pub fn playlists(session: &Session) -> Result<Vec<Playlist>, String> {
     // Un rootlist sin playlists es una biblioteca que no llegó, no una
     // biblioteca vacía — y devolverla vacía dibujaría una app sin biblioteca y
     // sin error, que es el síntoma exacto que este módulo vino a matar.
-    if contents.items.is_empty() {
+    // La excepción es la que lo **dice**: un `length` explícito en cero es una
+    // cuenta sin playlists, a la que se llega quitando la última desde la app.
+    if contents.items.is_empty() && message.length != Some(0) {
         log::error!("spclient: el rootlist vino sin playlists");
         return Err("bad_response".to_string());
     }
@@ -1597,6 +1599,95 @@ pub fn add_to_playlist(session: &Session, playlist_id: &str, track_id: &str) -> 
 
     log::info!("spclient: {track_id} agregada a {playlist_id}");
     Ok(())
+}
+
+/// Quita una playlist de la biblioteca: la propia se "elimina" y la ajena se
+/// deja de seguir.
+///
+/// **No hay un borrado de la playlist.** Es un `REM` sobre el rootlist, el
+/// inverso del `ADD` con el que entró: la lista deja de estar en la biblioteca y
+/// nada le pasa a quien la siga.
+///
+/// **La fila se nombra por su uri y no por su posición** (`items_as_key`). Una
+/// posición leída un momento antes puede ser la de otra playlist cuando la
+/// escritura llega —el rootlist se fusiona en vez de rechazar—, y acá
+/// equivocarse es quitar una que nadie pidió.
+///
+/// **Después se vuelve a leer.** Esta forma del `REM` no tiene una captura
+/// detrás, y un `200` que no cambia nada dejaría a la pantalla diciendo que la
+/// playlist se fue hasta la próxima lectura, que la devuelve.
+pub fn remove_playlist(session: &Session, playlist_id: &str) -> Result<(), String> {
+    SpotifyId::from_base62(playlist_id).map_err(|e| {
+        log::error!("spclient: id de playlist inválido ({playlist_id}): {e}");
+        "bad_id".to_string()
+    })?;
+
+    let account_name = session.username().to_owned();
+    let timestamp = now_millis();
+    let uri = format!("spotify:playlist:{playlist_id}");
+
+    let changes = remove_list_change(&rootlist_revision(session)?, &account_name, timestamp, &uri);
+
+    send_changes(
+        session,
+        &format!("/playlist/v2/user/{account_name}/rootlist/changes"),
+        &changes,
+        "remove_failed",
+    )?;
+
+    // Una relectura que falla no desmiente el `200` de la escritura.
+    match rootlist(session) {
+        Ok(after) if lists(&after, playlist_id) => {
+            log::error!("spclient: {playlist_id} sigue en la biblioteca después de quitarla");
+            Err("remove_failed".to_string())
+        }
+        _ => {
+            log::info!("spclient: {playlist_id} quitada de la biblioteca");
+            Ok(())
+        }
+    }
+}
+
+/// Si la biblioteca tiene una fila con esta playlist.
+fn lists(library: &SelectedListContent, playlist_id: &str) -> bool {
+    library
+        .contents
+        .get_or_default()
+        .items
+        .iter()
+        .any(|item| bare_id(item.uri()) == playlist_id)
+}
+
+/// El `ListChanges` que saca una playlist de la biblioteca.
+fn remove_list_change(
+    base_revision: &[u8],
+    account: &str,
+    timestamp: i64,
+    playlist_uri: &str,
+) -> ListChanges {
+    ListChanges {
+        base_revision: Some(base_revision.to_vec()),
+        deltas: vec![delta(
+            vec![Op {
+                kind: Some(EnumOrUnknown::new(op::Kind::REM)),
+                rem: MessageField::some(Rem {
+                    items: vec![Item {
+                        uri: Some(playlist_uri.to_owned()),
+                        ..Default::default()
+                    }],
+                    items_as_key: Some(true),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            account,
+            timestamp,
+        )],
+        want_resulting_revisions: Some(true),
+        want_sync_result: Some(true),
+        nonces: vec![1],
+        ..Default::default()
+    }
 }
 
 /// El tipo que habla el servicio de colección, de ida y de vuelta.
@@ -2699,6 +2790,14 @@ const JAM_QUEUE_ITEMS: usize = 12;
 /// de rechazar, que es lo que hace el escritorio cuando escribe contra la que
 /// tenía.
 fn rootlist_revision(session: &Session) -> Result<Vec<u8>, String> {
+    rootlist(session)?.revision.ok_or_else(|| {
+        log::error!("spclient: el rootlist vino sin revisión");
+        "bad_response".to_string()
+    })
+}
+
+/// La biblioteca tal como está ahora, leída para escribir sobre ella.
+fn rootlist(session: &Session) -> Result<SelectedListContent, String> {
     let owned = session.clone();
     let body = call(session, async move {
         owned
@@ -2711,16 +2810,10 @@ fn rootlist_revision(session: &Session) -> Result<Vec<u8>, String> {
             })
     })?;
 
-    SelectedListContent::parse_from_bytes(&body)
-        .map_err(|e| {
-            log::error!("spclient: el rootlist vino con otra forma: {e}");
-            "bad_response".to_string()
-        })?
-        .revision
-        .ok_or_else(|| {
-            log::error!("spclient: el rootlist vino sin revisión");
-            "bad_response".to_string()
-        })
+    SelectedListContent::parse_from_bytes(&body).map_err(|e| {
+        log::error!("spclient: el rootlist vino con otra forma: {e}");
+        "bad_response".to_string()
+    })
 }
 
 /// Lo que es de esta ejecución de la app en los eventos de escucha: la
@@ -2885,7 +2978,22 @@ mod tests {
     use super::collection_headers;
     use super::jam_command_body;
     use super::new_playlist_id;
+    use super::remove_list_change;
     use librespot_core::SpotifyId;
+
+    /// La fila se quita por su uri: sin `items_as_key` el servicio lee una
+    /// posición, y la que no se mandó es la cero —la primera playlist—.
+    #[test]
+    fn removing_a_playlist_names_it_and_not_a_position() {
+        let uri = "spotify:playlist:1BZzZO1UGeXUK0aOZQITtn";
+        let changes = remove_list_change(b"revision", "account", 0, uri);
+        let rem = &changes.deltas[0].ops[0].rem;
+
+        assert_eq!(rem.items_as_key, Some(true));
+        assert_eq!(rem.from_index, None);
+        assert_eq!(rem.items.len(), 1);
+        assert_eq!(rem.items[0].uri(), uri);
+    }
 
     /// Con `application/x-protobuf` no se podía guardar ningún Me gusta.
     #[test]

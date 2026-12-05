@@ -300,6 +300,17 @@ export const strings = {
     playlistMenuFor: "Opciones de «{name}»",
     playlistQueued: "{count} canciones en la cola",
     // El diálogo de los detalles: la portada, el nombre y la descripción.
+    deletePlaylist: "Eliminar playlist",
+    unfollowPlaylist: "Quitar de tu biblioteca",
+    deletePlaylistTitle: "¿Eliminar «{name}»?",
+    unfollowPlaylistTitle: "¿Quitar «{name}» de tu biblioteca?",
+    deletePlaylistBody:
+      "Desaparece de tu biblioteca en todos tus dispositivos. Desde Star Music no se puede deshacer.",
+    unfollowPlaylistBody:
+      "Dejas de seguirla en todos tus dispositivos. La playlist de su autor no cambia.",
+    deletePlaylistConfirm: "Eliminar",
+    unfollowPlaylistConfirm: "Quitar",
+    removingPlaylist: "Quitando…",
     playlistDetails: "Editar los detalles",
     playlistDetailsName: "Nombre",
     playlistDetailsDescription: "Agregá una descripción opcional",
@@ -988,6 +999,17 @@ export const strings = {
     playlistMenuFor: "Options for “{name}”",
     playlistQueued: "{count} songs in the queue",
     // The details dialog: the cover, the name and the description.
+    deletePlaylist: "Delete playlist",
+    unfollowPlaylist: "Remove from your library",
+    deletePlaylistTitle: "Delete “{name}”?",
+    unfollowPlaylistTitle: "Remove “{name}” from your library?",
+    deletePlaylistBody:
+      "It disappears from your library on all your devices. Star Music can't undo this.",
+    unfollowPlaylistBody:
+      "You stop following it on all your devices. The author's playlist doesn't change.",
+    deletePlaylistConfirm: "Delete",
+    unfollowPlaylistConfirm: "Remove",
+    removingPlaylist: "Removing…",
     playlistDetails: "Edit details",
     playlistDetailsName: "Name",
     playlistDetailsDescription: "Add an optional description",
@@ -1465,6 +1487,7 @@ const errorsEs = {
   // three sends the user looking in the wrong place.
   playlist_not_found: "Esa playlist no está en tu biblioteca.",
   add_failed: "No se pudo agregar la canción a la playlist.",
+  remove_failed: "No se pudo quitar la playlist de tu biblioteca.",
   like_failed: "No se pudo guardar la canción en las que te gustan.",
   // The details are one write with two failures of their own: the service
   // refused the change, or the picture did not go up. "It failed" for the two
@@ -1568,6 +1591,7 @@ export const errors: Record<Lang, Record<keyof typeof errorsEs, string>> = {
     session_dropped: "The playback session dropped.",
     playlist_not_found: "That playlist isn't in your library.",
     add_failed: "Couldn't add the song to the playlist.",
+    remove_failed: "Couldn't remove the playlist from your library.",
     like_failed: "Couldn't save the song to Liked Songs.",
     details_failed: "Couldn't save the playlist's details.",
     upload_failed: "Couldn't upload the image.",

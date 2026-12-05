@@ -26,13 +26,6 @@ type PlaylistPickerProps = {
   onDone: () => void;
   /** Opens the new-playlist dialog with this song pending. */
   onNewPlaylist: (track: Track) => void;
-  /**
-   * Offers Liked Songs as the first row.
-   *
-   * Only the player bar asks for it: it has no row beside the song to carry a
-   * heart, so the picker is the one place the song can be saved from.
-   */
-  withLiked?: boolean;
 };
 
 /**
@@ -54,13 +47,7 @@ type PlaylistPickerProps = {
  * alternative is to close everything and say nothing, and a write that
  * happened without a word is indistinguishable from a write that did not.
  */
-export function PlaylistPicker({
-  t,
-  track,
-  onDone,
-  onNewPlaylist,
-  withLiked = false,
-}: PlaylistPickerProps) {
+export function PlaylistPicker({ t, track, onDone, onNewPlaylist }: PlaylistPickerProps) {
   const [query, setQuery] = useState("");
   const [added, setAdded] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -156,6 +143,24 @@ export function PlaylistPicker({
       </div>
 
       {/*
+        Liked Songs goes first, in every menu that opens this list. It used to
+        be asked for by the player bar alone, and from a song's row there was no
+        way at all to save it: no heart beside it and no row here.
+      */}
+      <button
+        type="button"
+        disabled={busy !== null}
+        onClick={() => void like()}
+        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] transition-colors duration-150 hover:bg-white/6 disabled:opacity-50"
+      >
+        <span className="grid size-4 shrink-0 place-items-center text-ink-muted">
+          <Heart className="size-4" strokeWidth={2} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{t.likedSongs}</span>
+        {busy === "liked" && <span className="text-[11px] text-ink-faint">…</span>}
+      </button>
+
+      {/*
         La fila de "Nueva playlist" abre el diálogo con esta canción esperando.
 
         **El diálogo lleva una canción, no una lista.** Por eso esta fila vive
@@ -171,21 +176,6 @@ export function PlaylistPicker({
         </span>
         <span className="min-w-0 flex-1 truncate">{t.newPlaylist}</span>
       </button>
-
-      {withLiked && (
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => void like()}
-          className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] transition-colors duration-150 hover:bg-white/6 disabled:opacity-50"
-        >
-          <span className="grid size-4 shrink-0 place-items-center text-ink-muted">
-            <Heart className="size-4" strokeWidth={2} />
-          </span>
-          <span className="min-w-0 flex-1 truncate">{t.likedSongs}</span>
-          {busy === "liked" && <span className="text-[11px] text-ink-faint">…</span>}
-        </button>
-      )}
 
       <div className="mx-3 my-1 h-px bg-white/8" />
 

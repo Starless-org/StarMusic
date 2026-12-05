@@ -16,6 +16,7 @@ import { ArtistScreen } from "./components/ArtistScreen";
 import { AuthGate } from "./components/AuthGate";
 import { CrashPrompt } from "./components/CrashPrompt";
 import { FeedbackPanel } from "./components/FeedbackPanel";
+import { FoundPlaylistScreen } from "./components/FoundPlaylistScreen";
 import { FriendsScreen } from "./components/FriendsScreen";
 import { BACKGROUND_BLUR_PX, EdgeFade, Ground } from "./components/Ground";
 import { HomeScreen } from "./components/HomeScreen";
@@ -30,6 +31,7 @@ import { PlayerBar } from "./components/PlayerBar";
 import { PlaylistContextMenu } from "./components/PlaylistMenu";
 import { PlaylistScreen } from "./components/PlaylistScreen";
 import { QueuePanel } from "./components/QueuePanel";
+import { RecentSearches } from "./components/RecentSearches";
 import { SearchScreen } from "./components/SearchScreen";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { SoloistDialog } from "./components/SoloistDialog";
@@ -50,6 +52,7 @@ import {
   unshuffledQueue,
   upNextTracks,
 } from "./lib/queue";
+import { useSearchHistory } from "./lib/searchHistory";
 import {
   createSidebarRequests,
   type SidebarRequest,
@@ -110,6 +113,7 @@ import {
   radioStart,
   recordPlay,
   SESSION_ERRORS,
+  type SearchEntry,
   type SoloistStatus,
   theme as savedTheme,
   setEffect,
@@ -286,7 +290,18 @@ function fadeMask(above: boolean, below: boolean): string | undefined {
  * them as two states means every navigation has to remember to clear both, and
  * the one that forgets shows a page with nothing behind it.
  */
-type Detail = { kind: "artist"; artist: Artist } | { kind: "album"; album: Album };
+type Detail =
+  | { kind: "artist"; artist: Artist }
+  | { kind: "album"; album: Album }
+  | { kind: "playlist"; playlist: SearchEntry };
+
+/** The artist, album or playlist a detail page is about. */
+const detailSubject = (detail: Detail) =>
+  detail.kind === "artist"
+    ? detail.artist
+    : detail.kind === "album"
+      ? detail.album
+      : detail.playlist;
 
 /**
  * The phone page's entrance for each way it moved. **Written out whole, never
@@ -2597,6 +2612,17 @@ export default function App() {
     [queryClient, shuffle, playShuffled, playFrom, t.emptyList, sidebarPlayback, sidebarRequests],
   );
 
+  const [recentSearches, rememberSearch] = useSearchHistory(account.data?.id ?? null);
+  /** Playing is what turns a search into one worth remembering. */
+  const playFromSearch = useCallback(
+    (track: Track) => {
+      rememberSearch(track);
+      setDetail(null);
+      playRadio(track);
+    },
+    [rememberSearch, playRadio],
+  );
+
   /**
    * Everything about the search field, the dropdown and the results screen.
    *
@@ -2619,7 +2645,13 @@ export default function App() {
     resultsLoading,
     screenError,
     leaveResults,
-  } = useSearch(playRadio);
+  } = useSearch(playFromSearch);
+  /** Searching again leaves whatever page was opened from the previous answer. */
+  const submitSearch = useCallback(() => {
+    setDetail(null);
+    onSubmitSearch();
+  }, [onSubmitSearch]);
+
   likedOnScreen.current = isLiked && !isHome && !detail && !showResults;
 
   /**
@@ -3080,6 +3112,17 @@ export default function App() {
     setLyricsOpen(false);
   }, []);
 
+  /** One of the account's own opens in the library; any other gets a page. */
+  const openFoundPlaylist = (found: SearchEntry) => {
+    if (orderedPlaylists.some((playlist) => playlist.id === found.id)) {
+      onSelectFromRail(found.id);
+      return;
+    }
+    pageMove.current = "forward";
+    setDetail({ kind: "playlist", playlist: found });
+    setLyricsOpen(false);
+  };
+
   const closeDetail = useCallback(() => {
     pageMove.current = "back";
     setDetail(null);
@@ -3094,9 +3137,7 @@ export default function App() {
     ? [
         mobileTab,
         mobileTab === "navLibrary" && !libraryList ? activeItem : "",
-        detail
-          ? `${detail.kind}:${detail.kind === "artist" ? detail.artist.id : detail.album.id}`
-          : "",
+        detail ? `${detail.kind}:${detailSubject(detail).id}` : "",
       ].join("|")
     : "page";
 
@@ -3120,9 +3161,7 @@ export default function App() {
    * one that keeps a stalled screen from claiming to hold a library.
    */
   const headerTitle = detail
-    ? detail.kind === "artist"
-      ? detail.artist.name
-      : detail.album.name
+    ? detailSubject(detail).name
     : showResults
       ? t.searchResultsTitle
       : isHome
@@ -3132,9 +3171,7 @@ export default function App() {
           : (selected?.name ?? t.libraryTitle);
 
   const headerSubtitle = detail
-    ? detail.kind === "artist"
-      ? t.artistKind
-      : t.albumKind
+    ? t[`${detail.kind}Kind`]
     : showResults
       ? results
         ? t.searchResultsFor.replace("{query}", committed)
@@ -3239,6 +3276,7 @@ export default function App() {
               // playlist desde acá tiraría la cola de lo que se estaba escuchando
               // sin que nadie lo pidiera.
               setLyricsOpen(false);
+              setDetail(null);
               leaveResults();
             }}
             onToggleLibrary={() => setLibraryOpen((v) => !v)}
@@ -3254,9 +3292,10 @@ export default function App() {
             }
             query={draft}
             onQueryChange={onQueryChange}
-            onSubmitSearch={onSubmitSearch}
+            onSubmitSearch={submitSearch}
             onPickSuggestion={onPickSuggestion}
             suggestions={suggestions}
+            recent={recentSearches}
             suggestionCount={suggestionCount}
             searching={searching}
             searchError={searchError}
@@ -3465,7 +3504,7 @@ export default function App() {
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
-                  onSubmitSearch();
+                  submitSearch();
                 }}
                 className="glass-control mb-4 flex h-12 items-center gap-2.5 rounded-pill px-4"
               >
@@ -3533,7 +3572,9 @@ export default function App() {
                   }
                 }}
               />
-            ) : mobileSearchIdle ? null : lyricsInMain ? (
+            ) : mobileSearchIdle ? (
+              <RecentSearches t={t} tracks={recentSearches} onPlay={playFromSearch} />
+            ) : lyricsInMain ? (
               /*
               The words replace the list rather than opening over it. DESIGN.md
               allows four floating layers and the queue already has one, and the
@@ -3543,15 +3584,58 @@ export default function App() {
               <LyricsPanel {...desktopLyrics} />
             ) : friendsView ? (
               <FriendsScreen t={t} />
+            ) : detail ? (
+              /*
+              A page about one artist, album or found playlist, over whatever was
+              on screen —the search's results and Home included, since both open
+              one— and with its own back button. It is a destination and not a
+              filter: the rail, the queue and the transport all stay exactly where
+              they were, because reading about somebody is not a decision about
+              what plays next.
+            */
+              detail.kind === "playlist" ? (
+                <FoundPlaylistScreen
+                  t={t}
+                  playlist={detail.playlist}
+                  nowPlayingId={nowPlayingId}
+                  loadingId={loadingId}
+                  failedId={failedId}
+                  onPlay={playFrom}
+                  onBack={closeDetail}
+                />
+              ) : detail.kind === "artist" ? (
+                <ArtistScreen
+                  t={t}
+                  artist={detail.artist}
+                  nowPlayingId={nowPlayingId}
+                  loadingId={loadingId}
+                  failedId={failedId}
+                  onPlay={playFrom}
+                  onBack={closeDetail}
+                />
+              ) : (
+                <AlbumScreen
+                  t={t}
+                  album={detail.album}
+                  nowPlayingId={nowPlayingId}
+                  loadingId={loadingId}
+                  failedId={failedId}
+                  onPlay={playFrom}
+                  onBack={closeDetail}
+                />
+              )
             ) : showResults ? (
               results ? (
                 <SearchScreen
                   t={t}
-                  tracks={results}
+                  results={results}
+                  query={committed}
                   nowPlayingId={nowPlayingId}
                   loadingId={loadingId}
                   failedId={failedId}
-                  onPlay={playRadio}
+                  onPlay={playFromSearch}
+                  onOpenAlbum={openAlbum}
+                  onOpenPlaylist={openFoundPlaylist}
                   onOpenArtist={openArtist}
                   onAddToQueue={onAddToQueue}
                   onNewPlaylist={openNaming}
@@ -3580,40 +3664,6 @@ export default function App() {
                 onOpenPlaylist={(playlist) => openFromHome(playlist.id)}
                 onPrefetch={(playlist) => onPrefetchPlaylist(playlist.id)}
               />
-            ) : detail ? (
-              /*
-              A page about one artist or one album, over everything that was on
-              screen and with its own back button. It is a destination and not a
-              filter: the rail, the queue and the transport all stay exactly where
-              they were, because reading about somebody is not a decision about
-              what plays next.
-
-              **Both cases share one branch** because they are the same screen —
-              same back button, same list, same scroll reset, same heading rule.
-              Splitting them here would mean the next thing added to one of them
-              has to be remembered for the other.
-            */
-              detail.kind === "artist" ? (
-                <ArtistScreen
-                  t={t}
-                  artist={detail.artist}
-                  nowPlayingId={nowPlayingId}
-                  loadingId={loadingId}
-                  failedId={failedId}
-                  onPlay={playFrom}
-                  onBack={closeDetail}
-                />
-              ) : (
-                <AlbumScreen
-                  t={t}
-                  album={detail.album}
-                  nowPlayingId={nowPlayingId}
-                  loadingId={loadingId}
-                  failedId={failedId}
-                  onPlay={playFrom}
-                  onBack={closeDetail}
-                />
-              )
             ) : isLiked ? (
               /*
               Liked Songs on the playlist's screen, with `playlist={null}`.

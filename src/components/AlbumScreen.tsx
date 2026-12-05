@@ -16,23 +16,14 @@ type AlbumScreenProps = {
 };
 
 /**
- * One album, as far as this client can honestly draw one.
- *
- * **The same bargain as the artist's page, for the same reason.** There is no
- * album read on this channel: what exists is `spotify:search:<query>`, so the
- * page searches the album's name and keeps only the songs whose `album.id`
- * matches. See `useAlbumSongs` — the id is the filter, because "Greatest Hits"
- * is not an identity.
+ * One album: its cover, its name and its songs in the record's order.
  *
  * **The square picture is the point.** An album's artwork is square and is
  * already on every row below, so drawing it round — the shape a portrait gets —
- * would be inventing a difference between two things that do not have one. The
- * artist page is round because a portrait is round, and an album cover is not.
+ * would be inventing a difference between two things that do not have one.
  *
- * **The year is deliberately absent.** `MetaTrack` carries a release date and the
- * album type does not, so a "2026" here would be read off each song and would be
- * one song's date standing in for the record's. When the channel brings the real
- * one, it comes back with a field and not with a guess.
+ * **The year is deliberately absent.** The album type that reaches this screen
+ * does not carry it.
  */
 export function AlbumScreen({
   t,
@@ -73,7 +64,7 @@ export function AlbumScreen({
         </div>
       </header>
 
-      <h2 className="mb-3 px-1 text-[17px] font-semibold tracking-tight">{t.albumSongsFound}</h2>
+      <h2 className="mb-3 px-1 text-[17px] font-semibold tracking-tight">{t.tabSongs}</h2>
 
       <NumberedTrackList
         tracks={tracks}

@@ -53,6 +53,25 @@ pub struct Album {
     pub images: Vec<Image>,
 }
 
+/// Un artista, un álbum o una playlist encontrados: lo que dibuja una tarjeta.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct SearchEntry {
+    pub id: String,
+    pub name: String,
+    pub images: Vec<Image>,
+    /// Los artistas de un álbum o el dueño de una playlist.
+    pub detail: Option<String>,
+}
+
+/// Lo que contesta una búsqueda, por secciones.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct SearchResults {
+    pub tracks: Vec<Track>,
+    pub artists: Vec<SearchEntry>,
+    pub albums: Vec<SearchEntry>,
+    pub playlists: Vec<SearchEntry>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Track {
     pub id: String,

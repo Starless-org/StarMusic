@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { explain, runSearch, type Track } from "./spotify";
+import { explain, runSearch, type SearchResults, searchEverything, type Track } from "./spotify";
 
 /**
  * Search, in two steps: typing offers, Enter commits.
@@ -35,12 +35,8 @@ type Answer = { query: string; tracks: Track[] };
  * get back. Suggestions are cheap enough to show while typing; replacing the
  * screen is a decision, and Enter is how it gets made.
  *
- * And the two ask the same thing — songs — at two different times. They used to
- * ask for different things: the screen wanted albums, artists and playlists as
- * well, because a search for "frank ocean" was four questions and the tabs
- * answered them. The parser on the other side drops the type of whatever it
- * matched, so those extra answers were the same songs under other headings and
- * only the request was bigger.
+ * And the two ask different things: the menu offers songs, the screen asks for
+ * every section so its filters have something to filter.
  *
  * Each answer is kept with the query that produced it. A screen showing results
  * for "chanel" while the field says "frank ocean" is a lie, and matching on the
@@ -56,7 +52,7 @@ export function useSearch(playRadio: (track: Track) => void) {
   const [suggested, setSuggested] = useState<Answer | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [screen, setScreen] = useState<Answer | null>(null);
+  const [screen, setScreen] = useState<{ query: string; found: SearchResults } | null>(null);
   const [screenError, setScreenError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -104,10 +100,10 @@ export function useSearch(playRadio: (track: Track) => void) {
     if (committed.length < MIN_QUERY_LENGTH) return;
 
     let alive = true;
-    runSearch(committed)
-      .then((tracks) => {
+    searchEverything(committed)
+      .then((found) => {
         if (!alive) return;
-        setScreen({ query: committed, tracks });
+        setScreen({ query: committed, found });
         setScreenError(null);
       })
       .catch((e) => {
@@ -142,7 +138,7 @@ export function useSearch(playRadio: (track: Track) => void) {
    * rather than as someone else's results.
    */
   const showResults = committed.length >= MIN_QUERY_LENGTH;
-  const results = screen?.query === committed ? screen.tracks : null;
+  const results = screen?.query === committed ? screen.found : null;
   const resultsLoading = showResults && results === null && screenError === null;
 
   /**

@@ -1,4 +1,4 @@
-import { CornerDownLeft, Loader2 } from "lucide-react";
+import { CornerDownLeft, History, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
 import type { StringKey } from "../lib/i18n";
 import { MENU } from "../lib/motion";
@@ -23,6 +23,8 @@ type SearchMenuProps = {
   t: Record<StringKey, string>;
   query: string;
   suggestions: Track[];
+  /** What was searched and played before; the menu's content while the field is empty. */
+  recent: Track[];
   /**
    * Songs Spotify returned for this exact query, or `null` while that is still
    * unknown. The two are not the same: `null` means "not answered yet", and
@@ -64,6 +66,7 @@ export function SearchMenu({
   t,
   query,
   suggestions,
+  recent,
   count,
   loading,
   error,
@@ -72,8 +75,10 @@ export function SearchMenu({
   onPick,
   onSeeAll,
 }: SearchMenuProps) {
+  const showingRecent = query.trim().length === 0;
+  const rows = showingRecent ? recent : suggestions;
   const allIndex = suggestions.length;
-  const rowKeys = trackRowKeys(suggestions);
+  const rowKeys = trackRowKeys(rows);
 
   return (
     // Centred with layout, not with a transform. `-translate-x-1/2` was the only
@@ -92,30 +97,36 @@ export function SearchMenu({
         transition={MENU}
         role="listbox"
         id={SEARCH_MENU_ID}
-        aria-label={t.searchResultsFor.replace("{query}", query)}
+        aria-label={showingRecent ? t.searchRecent : t.searchResultsFor.replace("{query}", query)}
         className="surface-menu pointer-events-auto w-[clamp(180px,30vw,420px)] origin-top overflow-hidden rounded-card py-1.5"
       >
         {/* The empty states live inside the panel rather than replacing it: the
             panel IS the answer, and a field that empties itself the moment it has
             nothing to say makes the search look like it failed. */}
-        {query.trim().length < MIN_QUERY_LENGTH && (
+        {showingRecent && (
+          <p className="px-4 pt-1 pb-1.5 text-[12px] font-semibold text-ink-muted">
+            {t.searchRecent}
+          </p>
+        )}
+
+        {!showingRecent && query.trim().length < MIN_QUERY_LENGTH && (
           <p className="px-4 py-2 text-[13px] text-ink-faint">{t.searchHint}</p>
         )}
 
-        {loading && suggestions.length === 0 && (
+        {!showingRecent && loading && suggestions.length === 0 && (
           <p className="flex items-center gap-2.5 px-4 py-2 text-[13px] text-ink-muted">
             <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
             {t.searching}
           </p>
         )}
 
-        {!loading && !error && count === 0 && (
+        {!showingRecent && !loading && !error && count === 0 && (
           <p className="px-4 py-2 text-[13px] text-ink-faint">{t.searchNoMatches}</p>
         )}
 
-        {error && <p className="px-4 py-2 text-[13px] text-warn-ink">{error}</p>}
+        {!showingRecent && error && <p className="px-4 py-2 text-[13px] text-warn-ink">{error}</p>}
 
-        {suggestions.map((track, index) => {
+        {rows.map((track, index) => {
           const active = highlighted === index;
           const cover = coverImage(track.album?.images);
 
@@ -138,7 +149,12 @@ export function SearchMenu({
               {/* Same rule as every cover in the app: real art, or an empty frame.
                   A coloured block here would be the only invented colour on
                   screen. */}
-              {cover ? (
+              {/* A clock where the cover goes: it says "you searched this". */}
+              {showingRecent ? (
+                <span className="grid size-8 shrink-0 place-items-center text-ink-muted">
+                  <History className="size-4" strokeWidth={2} />
+                </span>
+              ) : cover ? (
                 <span className="size-8 shrink-0 overflow-hidden rounded-[8px]">
                   <img src={cover.url} alt="" loading="lazy" className="size-full object-cover" />
                 </span>

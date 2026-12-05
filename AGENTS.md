@@ -505,6 +505,36 @@ en ningún proto ni en ninguna issue:
   La regla: escribe **sólo** la propiedad estándar y deja que Lightning CSS agregue
   el prefijo él mismo. Si tocas `src/index.css`, comprueba el CSS emitido en
   `dist/assets/*.css`, no el fuente.
+- **La CSP está en `tauri.conf.json`, y tiene dos trampas que no se ven en el
+  diff.** Hasta la 0.8.0 era `null`. La primera: **Tauri le agrega un nonce a
+  `style-src` de los assets, y con un nonce el navegador ignora
+  `'unsafe-inline'`** —es la regla de CSP, no un bug de Tauri—. Motion anima
+  todo con atributos `style`, así que sin
+  `dangerousDisableAssetCspModification: ["style-src"]` la app pierde cada
+  posición y cada animación de golpe. La segunda: **una imagen de un host que
+  no está en `img-src` no da error en la pantalla, se ve vacía**, exactamente
+  igual que una portada rota. Las portadas vienen de `*.scdn.co` y
+  `*.spotifycdn.com` (`i.`, `mosaic.`, `pickasso.`, `image-cdn-*`…); si una
+  superficie nueva dibuja una imagen de otro lado, el host va en `img-src` o la
+  portada desaparece. La consola del webview lo dice («Refused to load the
+  image»); el log no. Y `connect-src` no tiene `https:` a propósito: todo lo
+  que habla con la red pasa por Rust, y el webview sólo habla con el IPC. Un
+  `fetch` nuevo desde el frontend es la señal de que algo está en la capa
+  equivocada, no de que falta un host.
+  **Y `bun run app` no la aplica.** En el escritorio Tauri pone la CSP en lo
+  que sirve su protocolo —la build—, y en desarrollo la página llega directo de
+  Vite, sin cabecera: un `fetch` a cualquier sitio pasa. Es la misma forma que
+  la trampa de `backdrop-filter`: perfecto en desarrollo, roto en la build.
+  `devCsp` es la política para donde Tauri sí sirve la página de desarrollo
+  (con el websocket de Vite); en el teléfono no se comprobó. Para probar la
+  política sin compilar una release: arrancar con
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`, y por
+  CDP interceptar el documento (`Fetch.enable` sobre `Document`), ponerle la
+  cabecera `Content-Security-Policy` de `tauri.conf.json` —con
+  `'unsafe-inline'` en `script-src` y el websocket de Vite, que sólo existen en
+  desarrollo— y recargar. Lo que la política rechace aparece en `Log.entryAdded`.
+  Así se midió el 4 de diciembre de 2026: Inicio, la biblioteca, Ajustes,
+  Amigos, una playlist, las letras y la cola, cero rechazos.
 - **`track.id` no es una key de React.** Una playlist puede tener la misma canción
   dos veces — en esta cuenta, `Mi playlist n.º 4` contesta 50 items con 46 ids
   distintos — y con dos filas compartiendo key React **no avisa y deja los fibers

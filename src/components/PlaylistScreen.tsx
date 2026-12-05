@@ -21,6 +21,7 @@ import {
   type Artist,
   coverImage,
   formatRuntime,
+  ownsPlaylist,
   PLAYLIST_ORDERS,
   type Playlist,
   type PlaylistOrder,
@@ -34,6 +35,7 @@ import { MenuPanel } from "./MenuPanel";
 import { PlaylistDetailsDialog } from "./PlaylistDetailsDialog";
 import { PlaylistMenu } from "./PlaylistMenu";
 import { PlaylistTrackList, type TrackListView } from "./PlaylistTrackList";
+import { RemovePlaylistDialog } from "./RemovePlaylistDialog";
 import { TrackMenu } from "./TrackMenu";
 
 type PlaylistScreenProps = {
@@ -116,6 +118,8 @@ type PlaylistScreenProps = {
    * another playlist.
    */
   onAddListToQueue: (tracks: Track[]) => void;
+  /** The playlist on screen left the library: there is nothing left to show. */
+  onPlaylistRemoved: (id: string) => void;
   /**
    * The order, its direction and the view, held by `App` so they outlive this
    * screen and a restart: they are how the person reads every playlist.
@@ -213,6 +217,7 @@ export function PlaylistScreen({
   onNewPlaylist,
   onAddToJam,
   onAddListToQueue,
+  onPlaylistRemoved,
   prefs,
   onPrefsChange,
 }: PlaylistScreenProps) {
@@ -231,6 +236,7 @@ export function PlaylistScreen({
   // abrirlo, y un diálogo que se cierra con el menú que lo abrió no se abre
   // nunca.
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
 
   /**
    * What is on screen, and what playing from here will play.
@@ -290,14 +296,8 @@ export function PlaylistScreen({
   /**
    * Is this playlist one of yours, and what should its header say?
    *
-   * **Checked against the account's id *and* its display name, because the owner
-   * field carries the login.** `spclient::playlists` fills `owner` from
-   * `MetaItem.owner_username`, which for your own playlists is `t_ijitzol` and not
-   * `Opioide`. Comparing one against the other said "not yours" about every
-   * playlist you ever made, and the header rendered your login next to your own
-   * face while the library rail two centimetres away said your name. The two
-   * spellings are the same person, and only one of them is the one you would
-   * want to read.
+   * `ownsPlaylist` answers the first half, for this screen and for the
+   * right-click menu alike.
    *
    * So: when it is yours, the header says your display name and shows your
    * picture — the same two things the rail shows, because it is the same person.
@@ -309,8 +309,8 @@ export function PlaylistScreen({
    * A playlist Spotify made still says "spotify", which is also what `HomeScreen`
    * splits the shelf on, so the two screens keep agreeing about who made what.
    */
-  const mine =
-    owner !== null && account !== null && (owner === account.id || owner === account.display_name);
+  // Liked Songs is not a `Playlist`, and its owner is the account by definition.
+  const mine = playlist ? ownsPlaylist(playlist, account) : account !== null;
   const ownerName = mine ? (account?.display_name ?? account?.id ?? owner) : owner;
   const ownerAvatar = mine ? coverImage(account?.images) : null;
 
@@ -508,6 +508,7 @@ export function PlaylistScreen({
               mine={mine}
               onAddToQueue={onAddListToQueue}
               onEditDetails={() => setDetailsOpen(true)}
+              onRemove={() => setRemoveOpen(true)}
             />
           )}
 
@@ -572,6 +573,16 @@ export function PlaylistScreen({
           playlist={playlist}
           mine={mine}
           onClose={() => setDetailsOpen(false)}
+        />
+      )}
+      {playlist && (
+        <RemovePlaylistDialog
+          t={t}
+          open={removeOpen}
+          playlist={playlist}
+          mine={mine}
+          onClose={() => setRemoveOpen(false)}
+          onRemoved={onPlaylistRemoved}
         />
       )}
     </div>

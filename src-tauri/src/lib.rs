@@ -1640,6 +1640,10 @@ spclient_command!(
     track_id: String
 );
 
+// Saca una playlist de la biblioteca: la propia se elimina, la ajena se deja de
+// seguir. Es el mismo pedido.
+spclient_command!(remove_playlist, spclient::remove_playlist, (), playlist_id: String);
+
 // Guarda una canción en "Canciones que te gustan". Es otro servicio que las
 // playlists (la colección), así que no pasa por una revisión.
 spclient_command!(like_track, spclient::like_track, (), track_id: String);
@@ -2559,6 +2563,7 @@ pub fn run() {
             create_playlist,
             add_to_playlist,
             like_track,
+            remove_playlist,
             update_playlist_details,
             liked_tracks,
             playlist_tracks,

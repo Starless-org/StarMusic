@@ -143,6 +143,27 @@ no está medida**: el `ADD` con `public` en `false` puede que no cree una
 playlist privada. Lo que sí está medido es que después se puede cambiar, así
 que crear pública y corregir después es un estado que la app sabe deshacer.
 
+## Quitar de la biblioteca: eliminar o dejar de seguir
+
+No hay un borrado de la playlist. «Eliminar» la propia y dejar de seguir la ajena
+son el mismo pedido: el inverso del `ADD` con el que entró a la biblioteca.
+
+| | |
+| --- | --- |
+| Endpoint | `POST /playlist/v2/user/<usuario>/rootlist/changes` |
+| `base_revision` | la revisión del rootlist |
+| Operación | `Op.kind = REM` (`3`) |
+| Contenido | `Rem { items: [Item { uri }], items_as_key: true }` |
+
+**La fila se nombra por su uri, no por su posición.** El rootlist se fusiona en
+vez de rechazar, así que una posición leída un momento antes puede ser la de otra
+playlist. Después de escribir, la app relee la biblioteca y contesta
+`remove_failed` si la playlist sigue ahí. Probado en la app contra una cuenta el
+5 de diciembre de 2026.
+
+Con esto se puede llegar a una cuenta sin ninguna playlist: el rootlist vacío
+sólo se acepta si trae `length` explícito en cero.
+
 ## Qué ya estaba público
 
 Conviene decirlo antes que nada, porque cambia cuánto aporta esto:

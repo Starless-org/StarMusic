@@ -1872,6 +1872,33 @@ export async function addToPlaylist(playlistId: string, trackId: string): Promis
 }
 
 /**
+ * Takes a playlist out of the library: your own is deleted, somebody else's is
+ * unfollowed. It is one write for both.
+ */
+export async function removePlaylist(playlistId: string): Promise<void> {
+  if (!hasBackend()) {
+    throw new Error("remove_failed");
+  }
+  await invoke<void>("remove_playlist", { playlistId });
+}
+
+/**
+ * Whether a playlist belongs to the signed-in account.
+ *
+ * **Checked against the account's id *and* its display name, because the owner
+ * field carries the login.** `spclient::playlists` fills `owner` from
+ * `MetaItem.owner_username`, which for your own playlists is the login and not
+ * the name you would want to read; comparing only one of the two said "not
+ * yours" about every playlist you ever made.
+ */
+export function ownsPlaylist(playlist: Playlist, account: Account | null): boolean {
+  const owner = playlist.owner?.display_name ?? null;
+  return (
+    owner !== null && account !== null && (owner === account.id || owner === account.display_name)
+  );
+}
+
+/**
  * Saves a song to Liked Songs.
  *
  * It is a different service from the playlists (the saved-songs collection), so

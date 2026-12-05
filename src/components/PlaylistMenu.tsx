@@ -10,21 +10,26 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../lib/clipboard";
 import { type MenuPoint, PLAYLIST_MENU, useMenuAt } from "../lib/contextMenu";
 import type { StringKey } from "../lib/i18n";
 import { pinnedIds, useLibraryOrganisation } from "../lib/libraryOrganisation";
 import {
+  type Account,
   explain,
   isDjCard,
+  ownsPlaylist,
   type Playlist,
   type Track,
   usePlaylists,
   usePlaylistTracks,
 } from "../lib/spotify";
 import { MenuItem, MenuPanel } from "./MenuPanel";
+import { PlaylistDetailsDialog } from "./PlaylistDetailsDialog";
+import { RemovePlaylistDialog } from "./RemovePlaylistDialog";
 
 type PlaylistMenuProps = {
   t: Record<StringKey, string>;
@@ -53,6 +58,8 @@ type PlaylistMenuProps = {
   onAddToQueue: (tracks: Track[]) => void;
   /** Open the dialog with the details of the playlist. */
   onEditDetails: () => void;
+  /** Open the confirmation for taking it out of the library. */
+  onRemove: () => void;
   /**
    * With `at`, the menu has no dots of its own: it is the shared one a
    * right-click opens on a playlist in the rail or on Home, open while `at` is
@@ -69,23 +76,17 @@ const CONFIRM_MS = 1800;
  * The three dots of a playlist.
  *
  * **Only the rows that do something.** The client this mirrors offers twelve:
- * add to queue, start a jam, remove from profile, edit details, delete,
- * download, make private, invite collaborators, exclude from your taste
- * profile, move to folder, add to other playlist, share. Eight of them are
- * writes or readings this session does not have: the jam and the collaborators
- * belong to other people, the download is audio, the visibility is not read,
- * the folders do not exist in this protocol, and deleting a playlist has no way
- * back from here.
+ * start a jam, remove from profile, download, invite collaborators, exclude
+ * from your taste profile, move to folder and more. The ones this session
+ * cannot write or read are left out.
  *
  * Un menú de doce filas donde cuatro funcionan es peor que un menú de cuatro:
  * las apagadas se leen como averiadas, y la primera vez que alguien aprieta una
  * y no pasa nada es la primera vez que deja de confiar en todo el control.
  *
- * **Lo que queda son tres, y las tres hacen algo de verdad.** Mandar las
- * canciones a la cola no habla con Spotify. Copiar el enlace tampoco. Editar
- * los detalles usa el mismo mensaje que crea una playlist —el mismo
- * `UPDATE_LIST_ATTRIBUTES`— contra la revisión que la playlist tiene ahora, en
- * vez de la `0,root` de una que todavía no existe.
+ * Editar los detalles usa el mismo mensaje que crea una playlist —el mismo
+ * `UPDATE_LIST_ATTRIBUTES`— contra la revisión que tiene ahora. Quitarla de la
+ * biblioteca no se hace desde la fila: la fila abre una confirmación.
  */
 export function PlaylistMenu({
   t,
@@ -94,6 +95,7 @@ export function PlaylistMenu({
   mine,
   onAddToQueue,
   onEditDetails,
+  onRemove,
   at,
   onClose,
 }: PlaylistMenuProps) {
@@ -305,6 +307,21 @@ export function PlaylistMenu({
           }
           onSelect={() => void onCopy()}
         />
+
+        {/*
+          Al final, lejos de las filas que se usan seguido. La DJ no está: es
+          una tarjeta de Spotify y no una lista que alguien haya guardado.
+        */}
+        {!isDjCard(playlist) && (
+          <MenuItem
+            label={mine ? t.deletePlaylist : t.unfollowPlaylist}
+            icon={<Trash2 className="size-4" strokeWidth={2} />}
+            onSelect={() => {
+              close();
+              onRemove();
+            }}
+          />
+        )}
       </MenuPanel>
     </>
   );
@@ -319,19 +336,33 @@ export function PlaylistMenu({
  * opens — the queue row appears when they arrive, since a row that does
  * nothing until then would read as broken.
  *
- * **Without "Edit details".** The dialog lives on the playlist's own screen,
- * so the row stays there, where the right-click on the heading still offers it.
+ * Its two dialogs are kept apart from the menu's target: closing the menu is
+ * what opens them.
  */
 export function PlaylistContextMenu({
   t,
   playlists,
+  account,
   onAddToQueue,
+  onPlaylistRemoved,
 }: {
   t: Record<StringKey, string>;
   playlists: Playlist[];
+  account: Account | null;
   onAddToQueue: (tracks: Track[]) => void;
+  onPlaylistRemoved: (id: string) => void;
 }) {
   const [target, setTarget] = useState<{ playlist: Playlist; at: MenuPoint } | null>(null);
+  // `open` apart from the playlist, so the dialog still has it while it fades out.
+  const [dialog, setDialog] = useState<{
+    kind: "details" | "remove";
+    playlist: Playlist;
+    open: boolean;
+  } | null>(null);
+  const closeDialog = useCallback(
+    () => setDialog((current) => current && { ...current, open: false }),
+    [],
+  );
 
   useEffect(() => {
     const onMenu = (event: Event) => {
@@ -344,19 +375,47 @@ export function PlaylistContextMenu({
   }, [playlists]);
 
   const tracks = usePlaylistTracks(target?.playlist.id ?? null);
-  if (!target) return null;
+
   return (
-    <PlaylistMenu
-      // A new right-click is a new menu: the last one's confirmations do not carry over.
-      key={`${target.playlist.id}:${target.at.x}:${target.at.y}`}
-      t={t}
-      playlist={target.playlist}
-      tracks={tracks.data ?? []}
-      mine={false}
-      onAddToQueue={onAddToQueue}
-      onEditDetails={() => {}}
-      at={target.at}
-      onClose={() => setTarget(null)}
-    />
+    <>
+      {target && (
+        <PlaylistMenu
+          // A new right-click is a new menu: the last one's confirmations do not carry over.
+          key={`${target.playlist.id}:${target.at.x}:${target.at.y}`}
+          t={t}
+          playlist={target.playlist}
+          tracks={tracks.data ?? []}
+          mine={ownsPlaylist(target.playlist, account)}
+          onAddToQueue={onAddToQueue}
+          onEditDetails={() =>
+            setDialog({ kind: "details", playlist: target.playlist, open: true })
+          }
+          onRemove={() => setDialog({ kind: "remove", playlist: target.playlist, open: true })}
+          at={target.at}
+          onClose={() => setTarget(null)}
+        />
+      )}
+      {dialog?.kind === "details" && (
+        <PlaylistDetailsDialog
+          key={dialog.playlist.id}
+          t={t}
+          open={dialog.open}
+          playlist={dialog.playlist}
+          mine={ownsPlaylist(dialog.playlist, account)}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.kind === "remove" && (
+        <RemovePlaylistDialog
+          key={dialog.playlist.id}
+          t={t}
+          open={dialog.open}
+          playlist={dialog.playlist}
+          mine={ownsPlaylist(dialog.playlist, account)}
+          onClose={closeDialog}
+          onRemoved={onPlaylistRemoved}
+        />
+      )}
+    </>
   );
 }

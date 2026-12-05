@@ -2785,6 +2785,17 @@ export default function App() {
     } else setLibraryList(true);
   }, [cameFrom]);
 
+  // A playlist that left the library has no screen: whoever was on it goes Home.
+  const onPlaylistRemoved = useCallback(
+    (id: string) => {
+      if (id !== activeItem) return;
+      setCameFrom(null);
+      setActiveItem("liked");
+      if (active === "navLibrary") setActive("navHome");
+    },
+    [activeItem, active],
+  );
+
   useBackRoot(() => {
     if (detail) {
       pageMove.current = "back";
@@ -3629,6 +3640,7 @@ export default function App() {
                 onNewPlaylist={openNaming}
                 onAddToJam={onAddToJam}
                 onAddListToQueue={onAddListToQueue}
+                onPlaylistRemoved={onPlaylistRemoved}
                 prefs={trackPrefs}
                 onPrefsChange={changeTrackPrefs}
                 shuffle={shuffle}
@@ -3670,6 +3682,7 @@ export default function App() {
                 // Los tres puntos de la playlist: la lista entera va a la cola, y
                 // los detalles son un diálogo aparte.
                 onAddListToQueue={onAddListToQueue}
+                onPlaylistRemoved={onPlaylistRemoved}
                 prefs={trackPrefs}
                 onPrefsChange={changeTrackPrefs}
                 // The two controls the playlist shares with the transport, handed the
@@ -3869,7 +3882,13 @@ export default function App() {
       <NewPlaylistDialog t={t} open={naming} onClose={closeNaming} onCreate={createPlaylist} />
 
       {/* What a right-click on a playlist in the rail or on Home opens (lib/contextMenu.ts). */}
-      <PlaylistContextMenu t={t} playlists={playlists.data ?? []} onAddToQueue={onAddListToQueue} />
+      <PlaylistContextMenu
+        t={t}
+        playlists={playlists.data ?? []}
+        account={account.data ?? null}
+        onAddToQueue={onAddListToQueue}
+        onPlaylistRemoved={onPlaylistRemoved}
+      />
 
       {/* Outside the gate on purpose. A report about a crash is worth reading
           before signing in again, and `AuthGate` returns early while it decides

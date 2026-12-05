@@ -154,6 +154,12 @@ base64 = "0.23"
 sha2 = "0.11"
 url = "2"
 
+# The phone's login waits for its callback in `auth::wait_for_callback`, which
+# the desktop never compiles except for its tests: without this, `cargo test` on
+# Windows could not see the code that only runs on Android.
+[dev-dependencies]
+url = "2"
+
 # librespot-core 0.8.0 with four places changed, all marked `Star Music:`. On
 # Android it asked Spotify for its tokens as an Android client, with a client id
 # the session does not carry: the client token came behind a hash cash the crate

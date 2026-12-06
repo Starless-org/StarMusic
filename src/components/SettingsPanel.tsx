@@ -1780,12 +1780,10 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
           >
             <ThemeSelect t={t} value={themeChoice} onChange={changeTheme} />
           </Row>
-        </Group>
-
-        <Group>
           <Row
             label={t.appTint}
             hint={t.appTintHint}
+            below
             compare
             onReset={tint !== null ? () => changeTint(null) : undefined}
           >
@@ -1797,7 +1795,6 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
               customLabel={t.accentColorCustom}
             />
           </Row>
-          <LikedCoverRow t={t} />
         </Group>
 
         {/*
@@ -1815,6 +1812,7 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
           <Row
             label={t.accentColor}
             hint={t.accentColorHint}
+            below
             compare
             onReset={
               (accent ?? ACCENT_DEFAULT) !== ACCENT_DEFAULT
@@ -1882,6 +1880,11 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
               ))}
             </span>
           </Row>
+        </Group>
+
+        {/* Across both columns: its seven tiles do not fit in one. */}
+        <Group span>
+          <LikedCoverRow t={t} />
         </Group>
 
         {/*
@@ -2744,12 +2747,15 @@ function Group({ children, span }: { children: React.ReactNode; span?: boolean }
 function Row({
   label,
   hint,
+  below,
   compare,
   onReset,
   children,
 }: {
   label: string;
   hint?: string;
+  /** The control always goes under the text: a row of swatches leaves the hint beside it a column of two words. */
+  below?: boolean;
   /** The control can be flipped with the panel out of the way. Not for sliders: their drag already does it. */
   compare?: boolean;
   /** Takes this one option back to what ships. Passed only while it differs from that. */
@@ -2906,7 +2912,7 @@ function Row({
   }
   return (
     <div className="setting-row group flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/8 px-5 py-4 last:border-b-0">
-      <div className="flex-1">
+      <div className={below ? "basis-full" : "flex-1"}>
         <p className="relative w-fit text-[13.5px] font-semibold whitespace-nowrap">
           {label}
           {tools}

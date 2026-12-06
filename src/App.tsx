@@ -3779,6 +3779,7 @@ export default function App() {
 
         {!MOBILE && (
           <EdgeFade
+            above={moreAbove}
             below={moreBelow}
             barPresent={barPresent}
             left={libraryOpen ? (railOnly ? 112 : libraryPanelWidth + 40) : 36}

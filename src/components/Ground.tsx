@@ -30,6 +30,9 @@ const BLOOM_SHAPES = {
   ],
 } as const;
 
+/** Where the desktop's `<main>` starts, in px: its `top-[104px]` in App.tsx. */
+const CONTENT_TOP = 104;
+
 /** The blur slider's 0..100 onto pixels. Past 40 the picture is only its colours. */
 export const BACKGROUND_BLUR_PX = 40;
 
@@ -113,36 +116,42 @@ export function Ground({
  * ground copy stays on the window's pixels while the bottom strip follows the bar.
  */
 export function EdgeFade({
+  above,
   below,
   barPresent,
   left,
   right,
   ...ground
 }: {
+  above: boolean;
   below: boolean;
   barPresent: boolean;
-  /** The content column's own edges, in px, so the strip never leaves it. */
+  /** The content column's own edges, in px, so the strips never leave it. */
   left: number;
   right: number;
   url: string | null;
   background: Background;
   effect: Effects;
 }) {
-  // Only the bottom: the top edge sits under the top bar, whose own surface hides
-  // the cut, and a second strip there painted the ground twice in the corners.
-  //
-  // **The strip is as wide as `<main>`, not the window.** Full width, it also
+  // **The strips are as wide as `<main>`, not the window.** Full width, they also
   // covered the gutters and the rounded corners of the rail and the queue, and the
   // ground drawn over the ground doubles its dim, bloom and grain wherever the
   // gradient is half-opaque: a darker band with nothing under it to hide.
   const slide =
-    "transition-[bottom,left,right,opacity] duration-[var(--dur-panel)] ease-[var(--ease-glass)]";
+    "transition-[top,bottom,left,right,opacity] duration-[var(--dur-panel)] ease-[var(--ease-glass)]";
   const bottom = barPresent ? 144 : 20;
-  return (
+  // `<main>` starts 20px under the top bar (`top-[104px]` in App.tsx), so its top
+  // edge is out in the open and needs its own strip.
+  const strips = [
+    { name: "top", shown: above, box: { top: CONTENT_TOP }, copy: { top: -CONTENT_TOP } },
+    { name: "bottom", shown: below, box: { bottom }, copy: { bottom: -bottom } },
+  ];
+  return strips.map(({ name, shown, box, copy }) => (
     <div
+      key={name}
       aria-hidden="true"
-      className={`edge-fade edge-fade-bottom pointer-events-none absolute z-[15] h-11 overflow-hidden ${slide} ${below ? "" : "opacity-0"}`}
-      style={{ bottom, left, right }}
+      className={`edge-fade edge-fade-${name} pointer-events-none absolute z-[15] h-11 overflow-hidden ${slide} ${shown ? "" : "opacity-0"}`}
+      style={{ ...box, left, right }}
     >
       {/*
           **`bg-ground` is the strip's floor, and without it there is no fade.**
@@ -155,10 +164,10 @@ export function EdgeFade({
       <div
         data-edge-floor=""
         className={`absolute h-screen bg-ground ${slide}`}
-        style={{ bottom: -bottom, left: -left, width: "100vw" }}
+        style={{ ...copy, left: -left, width: "100vw" }}
       >
         <Ground {...ground} />
       </div>
     </div>
-  );
+  ));
 }

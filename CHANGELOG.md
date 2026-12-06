@@ -46,6 +46,10 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed / Corregido
 
+- **Ajustes → Personalización → Apariencia quedó ordenado.** Ya no hay un hueco bajo "Tema", las muestras de color van debajo de su descripción y las portadas de Me gusta caben en una sola fila. / **Settings → Customisation → Appearance is tidy again.** The gap under "Theme" is gone, the colour swatches sit under their description and the Liked Songs covers fit in one row.
+
+- **La lista ya no se corta en seco bajo la barra de arriba.** Con el vidrio por encima del mínimo, al desplazarte las canciones se desvanecen arriba igual que abajo. / **The list no longer ends in a hard cut under the top bar.** With the glass above its minimum, scrolled songs now fade out at the top as they do at the bottom.
+
 - **Los álbumes muestran todas sus canciones, en el orden del disco.** Antes sólo aparecían las que salían al buscar el nombre del álbum. / **Albums show all their songs, in the record's order.** Before, only the ones that came up when searching the album's name appeared.
 
 - **Abrir un artista desde Inicio o desde los resultados ahora lo muestra.** Antes la pantalla no cambiaba. / **Opening an artist from Home or from the results now shows it.** The screen used to stay as it was.

@@ -9,6 +9,7 @@ const effect: Effects = { ...EFFECTS_DEFAULT, glow: "off" };
 function strip(url: string | null) {
   return renderToStaticMarkup(
     <EdgeFade
+      above
       below
       barPresent
       left={112}
@@ -21,8 +22,8 @@ function strip(url: string | null) {
 }
 
 /**
- * The content's bottom fade is a copy of the ground painted over the list. It only
- * hides the list if the copy is opaque, and `Ground` on its own is not: without a
+ * The content's edge fades are copies of the ground painted over the list. They
+ * only hide the list if the copy is opaque,and `Ground` on its own is not: without a
  * picture it is the bloom alone, translucent. This broke without anyone touching
  * the fade, because it only shows with no picture and the surfaces frosted.
  */
@@ -30,7 +31,8 @@ describe("the content's edge fade", () => {
   for (const url of [null, "https://example.test/picture.jpg"]) {
     test(`stands on an opaque floor (${url ? "with" : "without"} a picture)`, () => {
       const html = strip(url);
-      expect(html).toMatch(/data-edge-floor=""[^>]*class="[^"]*\bbg-ground\b/);
+      // One floor per strip: the top and the bottom.
+      expect(html.match(/data-edge-floor=""[^>]*class="[^"]*\bbg-ground\b/g)).toHaveLength(2);
     });
   }
 

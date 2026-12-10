@@ -258,7 +258,12 @@ export function QuickAccess({
                 // Inside the tile, not hanging off its corner: on the phone the
                 // last column touches the screen's edge, and a cross that hung
                 // out was cut in half there.
-                className={`absolute z-20 grid size-7 place-items-center rounded-pill border border-eclipse bg-night text-ink shadow-[0_4px_12px_rgb(0_0_0/0.4)] ${
+                //
+                // No z-index of its own: it comes after the tile's button, which
+                // is enough to sit on it. With `z-20` it competed with the whole
+                // grid and beat the lifted tile's 10, so the crosses of the
+                // tiles underneath showed through the one being dragged.
+                className={`absolute grid size-7 place-items-center rounded-pill border border-eclipse bg-night text-ink shadow-[0_4px_12px_rgb(0_0_0/0.4)] ${
                   covers ? "top-1.5 right-1.5" : "top-1/2 right-3 -translate-y-1/2"
                 }`}
               >

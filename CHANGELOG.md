@@ -46,6 +46,8 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed / Corregido
 
+- **Al ordenar los accesos rápidos, el que arrastras pasa por encima de todo.** Las cruces de los otros se dibujaban sobre él. / **While arranging quick access, the tile you drag passes over everything.** The crosses of the others used to draw on top of it.
+
 - **Ajustes → Personalización → Apariencia quedó ordenado.** Ya no hay un hueco bajo "Tema", las muestras de color van debajo de su descripción y las portadas de Me gusta caben en una sola fila. / **Settings → Customisation → Appearance is tidy again.** The gap under "Theme" is gone, the colour swatches sit under their description and the Liked Songs covers fit in one row.
 
 - **La lista ya no se corta en seco bajo la barra de arriba.** Con el vidrio por encima del mínimo, al desplazarte las canciones se desvanecen arriba igual que abajo. / **The list no longer ends in a hard cut under the top bar.** With the glass above its minimum, scrolled songs now fade out at the top as they do at the bottom.

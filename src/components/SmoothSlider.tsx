@@ -1,5 +1,4 @@
 import {
-  animate,
   type MotionValue,
   motion,
   useMotionValue,
@@ -16,6 +15,26 @@ const WAVES = 3;
 const KICK = 0.6;
 /** No two waves closer than this, or a roll on the kick reads as a flicker. */
 const MIN_GAP_MS = 180;
+/**
+ * A wave, drawn in five steps and not smoothly.
+ *
+ * The slider sits in the player bar, which blurs what is behind it, and every
+ * frame a ring changes the compositor draws the whole bar again, blur included.
+ * Smooth, three rings a kick held the GPU process at about 30% of a core for as
+ * long as music played (release build, 180 Hz display); hidden, it went to 6%.
+ * The ring is a flourish of 700ms, so it holds each of five positions and jumps
+ * to the next: the same ease-out (cubic-bezier(.23, 1, .32, 1), sampled at the
+ * offsets below) at about seven frames a second. `scale` and `opacity` are the
+ * individual properties, so they do not fight the slider's own translate.
+ */
+const WAVE: Keyframe[] = [
+  { offset: 0, scale: 1, opacity: 0.6, easing: "step-end" },
+  { offset: 0.1, scale: 2.2, opacity: 0.33, easing: "step-end" },
+  { offset: 0.25, scale: 3, opacity: 0.14, easing: "step-end" },
+  { offset: 0.45, scale: 3.4, opacity: 0.04, easing: "step-end" },
+  { offset: 0.7, scale: 3.55, opacity: 0.01, easing: "step-end" },
+  { offset: 1, scale: 3.6, opacity: 0 },
+];
 
 /**
  * No animation at all.
@@ -126,12 +145,7 @@ export function SmoothSlider({
       next.current = (next.current + 1) % WAVES;
       last.at = now;
       // transform and opacity only, like everything else that moves here.
-      if (ring)
-        animate(
-          ring,
-          { scale: [1, 3.6], opacity: [0.6, 0] },
-          { duration: 0.7, ease: [0.23, 1, 0.32, 1] },
-        );
+      if (ring) ring.animate(WAVE, { duration: 700 });
     }
     last.value = value;
   });

@@ -158,17 +158,9 @@ export function TrackList({
                   {showStatus && (
                     <span className="grid size-4 shrink-0 place-items-center">
                       {isPlaying ? (
-                        <motion.span
-                          className="size-2 rounded-pill bg-live"
-                          animate={{ scale: [1, 1.35, 1] }}
-                          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                        />
+                        <span className="mark-breathe size-2 rounded-pill bg-live" />
                       ) : isLoading ? (
-                        <motion.span
-                          className="size-2 rounded-pill bg-accent"
-                          animate={{ opacity: [1, 0.25, 1] }}
-                          transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
-                        />
+                        <span className="mark-wait size-2 rounded-pill bg-accent" />
                       ) : (
                         <span className="size-2 rounded-pill bg-white/16 opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
                       )}

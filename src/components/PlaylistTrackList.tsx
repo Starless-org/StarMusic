@@ -245,7 +245,7 @@ export function PlaylistTrackList({
                   </motion.button>
 
                   {isLoading && !isPlaying && (
-                    <span className="absolute size-2 animate-pulse rounded-pill bg-accent" />
+                    <span className="absolute size-2 mark-wait rounded-pill bg-accent" />
                   )}
                 </span>
 
@@ -350,16 +350,10 @@ function Equalizer() {
   return (
     <span className="flex h-3.5 items-end gap-[2px]" aria-hidden>
       {[0, 1, 2].map((bar) => (
-        <motion.span
+        <span
           key={bar}
-          className="h-full w-[2px] origin-bottom rounded-pill bg-accent"
-          animate={{ scaleY: [0.35, 1, 0.55] }}
-          transition={{
-            duration: 1.1,
-            repeat: Infinity,
-            ease: "easeInOut",
-            delay: bar * 0.18,
-          }}
+          className="mark-bar h-full w-[2px] origin-bottom rounded-pill bg-accent"
+          style={{ animationDelay: `${bar * 0.18}s` }}
         />
       ))}
     </span>

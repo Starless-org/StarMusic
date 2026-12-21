@@ -286,7 +286,7 @@ export function SoloistDialog({ t, open, mode, status, onSetup, onClose }: Soloi
                           <Speaker className="size-4 shrink-0 text-accent-ink" strokeWidth={2.2} />
                         </div>
                         <p className="mt-2.5 flex items-center gap-2 text-[12px] text-ink-muted">
-                          <span className="size-1.5 shrink-0 animate-pulse rounded-pill bg-accent" />
+                          <span className="size-1.5 shrink-0 mark-wait rounded-pill bg-accent" />
                           {patient ? t.soloistWaiting : t.soloistWaitingLong}
                         </p>
                       </>

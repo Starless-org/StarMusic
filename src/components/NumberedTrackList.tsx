@@ -181,7 +181,7 @@ export function NumberedTrackList({
                   </motion.button>
 
                   {isLoading && !isPlaying && (
-                    <span className="absolute size-2 animate-pulse rounded-pill bg-accent" />
+                    <span className="absolute size-2 mark-wait rounded-pill bg-accent" />
                   )}
                 </span>
 

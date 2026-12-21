@@ -56,9 +56,10 @@ freno de DevTools que gastaba un núcleo por su cuenta.
 | Ejecutable | < 25 MB | |
 | Instalador MSI | < 15 MB | |
 
-Referencias: la app actual, en desarrollo, usaba 768 MB en 8 procesos;
-Spotifast declara 100–250 MB; el cliente oficial, 600 MB a más de 1 GB. La
-Fase 0 mide la release actual, que es el «antes» honesto.
+Referencias: Spotifast declara 100–250 MB; el cliente oficial, 600 MB a más de
+1 GB. El «antes» honesto es la release actual, medida en la Fase 0 (abajo): **la
+build de desarrollo exageraba entre 2,5 y 20 veces**, y varias de estas metas ya
+las cumple el webview en Normal.
 
 ## La pila
 
@@ -314,11 +315,54 @@ oscuro, y `DESIGN.md` se actualiza para nombrar ese archivo en vez del CSS.
 Cada fase es uno o más PR pequeños contra `develop`, y ninguna deja la app
 publicada sin funcionar.
 
-### Fase 0 — El «antes» (pedir la build)
+### Fase 0 — El «antes» (hecha el 21 de diciembre de 2026)
 
-Medir la release actual de `develop` con las mismas pruebas que hará
-`star-perf`, a mano: arranque, memoria, CPU en reposo, desplazamiento, ancho de
-panel, slider. Es la columna «antes» de cada comparación futura.
+Una release de la carpeta de trabajo de ese día (con #238, #239, #240 y las
+miniaturas pequeñas, sin #243), `star-music.exe` de 23,9 MB, medida por CDP y con
+los contadores de CPU de cada proceso. **Qué se midió y con qué trampas:** un
+solo equipo (12 núcleos, pantalla de 180 Hz), la cuenta del dueño, tres arranques,
+una playlist de 173 canciones. «Muy pocos» es el freno de CPU de DevTools a 6x
+más afinidad a dos núcleos; ese freno hace girar un núcleo del renderer por su
+cuenta (por eso el plan lo reemplaza por un Job Object), así que sobreestima.
+
+| | Meta | Medido hoy (release, webview) |
+|---|---|---|
+| Ventana con el primer pintado | — | 720–770 ms |
+| Biblioteca visible | < 250 ms (Normal) | **2,7–2,8 s**: pide todo a la red, no hay foto en caché |
+| Memoria, reposo, 7 procesos | < 110 MB | **452 MB** de conjunto de trabajo, 308 MB privados |
+| Memoria con música | < 110 MB | 510–553 MB (325–351 MB privados) |
+| CPU en reposo, sin música | 0% | 0,5–0,6% de un núcleo |
+| CPU con música | < 0,5% | **58–75% de un núcleo**; la GPU sola, 40–50% |
+| Desplazar 173 canciones, Normal | 60 fps sin cuadros vacíos | 137 fps, ninguna tarea larga, saltos largos listos en 17–22 ms |
+| Desplazar, Muy pocos | 60 fps | ~102 fps, 6–8 tareas largas (1,1–1,5 s), peor cuadro 256–272 ms; saltos 160–195 ms |
+| Ejecutable | < 25 MB | 23,9 MB |
+
+**Lo que dicen estos números, sin adornos:**
+
+- **El desplazamiento ya no es un problema en Normal**, y en «Muy pocos» es ~2,5
+  veces mejor que en la build de desarrollo (script 420–530 ms contra 1 100 ms).
+  Lo que se veía en el video del 21 de diciembre era en gran parte la build de
+  desarrollo.
+- **Lo más caro con música era un punto de 8 px.** Un bucle suave dentro del panel
+  de la cola, que desenfoca lo que tiene detrás, mantenía la GPU al 45–50% de un
+  núcleo con la app abierta, en pausa o no; ocultarlo la dejó en 0,2%, y el mismo
+  bucle a pasos, en 0,4%. Los anillos del pulso del volumen costaban otro tanto.
+  Con ambos corregidos el árbol entero bajó de 72% a 18% de un núcleo. Es #243:
+  una mejora del webview que ninguna reescritura necesitaba esperar, y una
+  advertencia para la interfaz nativa: **cualquier cosa que se repinta a la tasa
+  de la pantalla encima de un fondo desenfocado cuesta lo mismo en egui**, y el
+  presupuesto de cuadros del plan (sin cuadros en reposo, pasos en las marcas) se
+  aplica igual.
+- **Donde el webview no alcanza** y la reescritura sí gana: la **memoria** (452 MB
+  contra 110), el **arranque con la biblioteca** (2,7 s contra 250 ms; en parte es
+  la foto en caché, que se puede hacer ya en el webview) y el comportamiento en un
+  PC débil de verdad, que esta simulación no mide bien.
+
+**Consecuencia para el plan.** La decisión de migrar es del dueño y se mantiene.
+Pero la Fase 1 pasa a tener una puerta más honesta: no «¿egui llega a las metas?»
+sino **«¿egui llega a las metas de memoria y arranque que el webview no puede, sin
+perder el desplazamiento que ya tiene?»**. Y dos mejoras del webview se pueden
+hacer sin esperar: la foto de la biblioteca en caché para el arranque y #243.
 
 ### Fase 1 — La base, y la prueba de las metas
 

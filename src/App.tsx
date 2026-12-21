@@ -42,7 +42,7 @@ import { useBackRoot } from "./lib/back";
 import { type StringKey, strings } from "./lib/i18n";
 import { organisedPlaylists, useLibraryOrganisation } from "./lib/libraryOrganisation";
 import { SPRING } from "./lib/motion";
-import { PANEL_MAX, PANEL_MIN } from "./lib/panelWidths";
+import { PANEL_MAX, PANEL_MIN, panelWidth } from "./lib/panelWidths";
 import {
   continuedShuffleQueue,
   placeOfSong,
@@ -402,6 +402,13 @@ export default function App() {
   const [preferredQueueOpen, setPreferredQueueOpen] = useUiPreference("queueOpen");
   const [mobileQueueOpen, setMobileQueueOpen] = useState(false);
   const queueOpen = MOBILE ? mobileQueueOpen : preferredQueueOpen;
+  // The content column's edges on the desktop: 20px of air beside each panel.
+  const contentLeft = libraryOpen
+    ? railOnly
+      ? 112
+      : panelWidth("left", libraryPanelWidth, 40)
+    : 36;
+  const contentRight = queueOpen ? panelWidth("right", queuePanelWidth, 40) : 36;
   const setQueueOpen = MOBILE ? setMobileQueueOpen : setPreferredQueueOpen;
   const [lyricsOpen, setLyricsOpen] = useState(false);
   /** The lyrics over the whole screen. Only means something while they are open. */
@@ -3433,6 +3440,7 @@ export default function App() {
       */}
         <main
           ref={attachMain}
+          data-panel-live="left right"
           // The fade lives on the element that scrolls, and not on a wrapper
           // around the content: a mask on the scroller is pinned to the visible
           // box, so it stays put while the list moves under it. On the content
@@ -3442,8 +3450,8 @@ export default function App() {
             maskImage: fade,
             ...(!MOBILE
               ? {
-                  left: libraryOpen ? (railOnly ? 112 : libraryPanelWidth + 40) : 36,
-                  right: queueOpen ? queuePanelWidth + 40 : 36,
+                  left: contentLeft,
+                  right: contentRight,
                 }
               : {}),
           }}
@@ -3782,8 +3790,8 @@ export default function App() {
             above={moreAbove}
             below={moreBelow}
             barPresent={barPresent}
-            left={libraryOpen ? (railOnly ? 112 : libraryPanelWidth + 40) : 36}
-            right={queueOpen ? queuePanelWidth + 40 : 36}
+            left={contentLeft}
+            right={contentRight}
             url={groundUrl}
             background={background}
             effect={effect}

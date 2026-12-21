@@ -46,6 +46,8 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed / Corregido
 
+- **La biblioteca y la cola cambian de ancho mientras arrastras.** Antes sólo se movía una línea y el panel cambiaba al soltar. / **The library and the queue resize as you drag.** Before, only a line moved and the panel changed on release.
+
 - **Ajustes → Personalización → Apariencia quedó ordenado.** Ya no hay un hueco bajo "Tema", las muestras de color van debajo de su descripción y las portadas de Me gusta caben en una sola fila. / **Settings → Customisation → Appearance is tidy again.** The gap under "Theme" is gone, the colour swatches sit under their description and the Liked Songs covers fit in one row.
 
 - **La lista ya no se corta en seco bajo la barra de arriba.** Con el vidrio por encima del mínimo, al desplazarte las canciones se desvanecen arriba igual que abajo. / **The list no longer ends in a hard cut under the top bar.** With the glass above its minimum, scrolled songs now fade out at the top as they do at the bottom.

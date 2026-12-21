@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import type { StringKey } from "../lib/i18n";
 import { SHEET_EXIT, SPRING_SHEET } from "../lib/motion";
+import { panelWidth } from "../lib/panelWidths";
 import {
   type Album,
   type Artist,
@@ -221,7 +222,8 @@ export function QueuePanel({
       // The panel arrives as one shape and its pieces cascade in
       // (`.cascade` in index.css), the way the library's do.
       data-shown={shown}
-      style={embedded ? undefined : { width }}
+      data-panel-live="right"
+      style={embedded ? undefined : { width: panelWidth("right", width) }}
       // On the phone the queue takes the artwork's place in the full player
       // (DESIGN.md, "The phone"): the same list, without the side panel's glass
       // and position, inside a surface that already has them.
@@ -463,7 +465,13 @@ function QueueRow({
   row: number;
 }) {
   return (
-    <li data-row className="cascade" style={at(piece)}>
+    // **Rows out of sight skip layout and paint.** Some 45 are drawn for the 7
+    // that show, and resizing the panel laid out every one of them again.
+    <li
+      data-row
+      className="cascade [contain-intrinsic-size:auto_54px] [content-visibility:auto]"
+      style={at(piece)}
+    >
       {/*
           The row is a div with the play button inside, and not a button with
           the play button inside it.

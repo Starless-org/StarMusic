@@ -27,6 +27,7 @@ const PANEL_PX = 240;
 const at = (index: number) => ({ "--i": index }) as React.CSSProperties;
 
 import { SHEET_EXIT, SPRING_SHEET } from "../lib/motion";
+import { panelWidth } from "../lib/panelWidths";
 
 type LibrarySidebarProps = {
   width?: number;
@@ -206,6 +207,7 @@ export function LibrarySidebar({
       exit={{ opacity: 0, x: -16, transition: SHEET_EXIT }}
       transition={SPRING_SHEET}
       aria-label={t.navLibrary}
+      data-panel-live="left"
       // The width is animated, and it is the one layout animation in the app that
       // resizes a glass surface — which costs a blur re-sample per frame for about
       // a quarter of a second. It is worth it: the alternative is a panel that
@@ -218,7 +220,7 @@ export function LibrarySidebar({
       // things at different speeds" this was meant to avoid. One transition for
       // both means the gap is the same 20 px on every frame, and `data-still`
       // stops both at once.
-      style={{ width: collapsed ? RAIL_PX : width }}
+      style={{ width: collapsed ? RAIL_PX : panelWidth("left", width) }}
       className={`surface pointer-events-auto absolute top-[104px] ${barPresent ? "bottom-[144px]" : "bottom-5"} left-5 z-20 flex flex-col overflow-hidden rounded-card transition-[width,bottom] duration-[var(--dur-panel)] ease-[var(--ease-glass)]`}
     >
       {/*
@@ -257,7 +259,8 @@ export function LibrarySidebar({
               // The arriving layer is visible at once and its pieces cascade in
               // (`.cascade` in index.css); the leaving one fades out as a whole.
               data-shown={shown}
-              style={{ width: rail ? RAIL_PX : width }}
+              data-panel-live="left"
+              style={{ width: rail ? RAIL_PX : panelWidth("left", width) }}
               className={`absolute inset-y-0 left-0 flex flex-col transition-opacity ease-[var(--ease-glass)] ${
                 shown ? "opacity-100 duration-100" : "pointer-events-none opacity-0 duration-150"
               }`}

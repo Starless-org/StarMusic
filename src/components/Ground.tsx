@@ -1,4 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
+import type { ComponentProps } from "react";
+import { useScrollEdges } from "../lib/scrollEdges";
 import type { Background, Effects } from "../lib/spotify";
 import { CursorGlow } from "./CursorGlow";
 
@@ -170,4 +172,10 @@ export function EdgeFade({
       </div>
     </div>
   ));
+}
+
+/** The fade, hearing the edges on its own: see `scrollEdges`. */
+export function FollowingEdgeFade(props: Omit<ComponentProps<typeof EdgeFade>, "above" | "below">) {
+  const { above, below } = useScrollEdges();
+  return <EdgeFade {...props} above={above} below={below} />;
 }

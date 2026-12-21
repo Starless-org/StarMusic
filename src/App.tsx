@@ -18,11 +18,11 @@ import { CrashPrompt } from "./components/CrashPrompt";
 import { FeedbackPanel } from "./components/FeedbackPanel";
 import { FoundPlaylistScreen } from "./components/FoundPlaylistScreen";
 import { FriendsScreen } from "./components/FriendsScreen";
-import { BACKGROUND_BLUR_PX, EdgeFade, Ground } from "./components/Ground";
+import { BACKGROUND_BLUR_PX, FollowingEdgeFade, Ground } from "./components/Ground";
 import { HomeScreen } from "./components/HomeScreen";
 import { JamPanel } from "./components/JamPanel";
 import { LibrarySidebar } from "./components/LibrarySidebar";
-import { LyricsPanel } from "./components/LyricsPanel";
+import { FollowingLyrics } from "./components/LyricsPanel";
 import { MobileLibrary } from "./components/MobileLibrary";
 import { type MobileTab, MobileTabBar } from "./components/MobileTabBar";
 import { NewPlaylistDialog } from "./components/NewPlaylistDialog";
@@ -43,6 +43,7 @@ import { type StringKey, strings } from "./lib/i18n";
 import { organisedPlaylists, useLibraryOrganisation } from "./lib/libraryOrganisation";
 import { SPRING } from "./lib/motion";
 import { PANEL_MAX, PANEL_MIN } from "./lib/panelWidths";
+import { type PlaybackState, samePlayback, setPlaybackPosition } from "./lib/playbackPosition";
 import {
   continuedShuffleQueue,
   placeOfSong,
@@ -52,6 +53,7 @@ import {
   unshuffledQueue,
   upNextTracks,
 } from "./lib/queue";
+import { setScrollEdges } from "./lib/scrollEdges";
 import { useSearchHistory } from "./lib/searchHistory";
 import {
   createSidebarRequests,
@@ -1161,7 +1163,8 @@ export default function App() {
 
   // Playback state arrives as events, not as a query. Polling a player that only
   // changes when the user presses something is a timer that never earns its keep.
-  const [status, setStatus] = useState<PlaybackStatus | null>(null);
+  // Without the position, which ticks twice a second: see `playbackPosition`.
+  const [status, setStatus] = useState<PlaybackState | null>(null);
   /** What a status makes the app do; called by the listener itself; assigned further down. */
   const onStatusRef = useRef<(next: PlaybackStatus) => void>(() => {});
   /**
@@ -1240,9 +1243,18 @@ export default function App() {
    */
   useEffect(() => {
     let heard = false;
+    let shown: PlaybackState | null = null;
+    const show = (next: PlaybackStatus) => {
+      setPlaybackPosition(next.positionMs);
+      // Not even a `setStatus` for a tick: React may render once to find out
+      // that nothing changed.
+      if (samePlayback(shown, next)) return;
+      shown = next;
+      setStatus(next);
+    };
     const unlisten = onPlaybackStatus((next) => {
       heard = true;
-      setStatus(next);
+      show(next);
       // **Inside the event, not in an effect.** With the page frozen in the
       // background an effect never runs, and the song that ended stayed the
       // last one: see `loadedRef`.
@@ -1258,7 +1270,7 @@ export default function App() {
     void playerStatus()
       .then((next) => {
         if (heard) return;
-        setStatus(next);
+        show(next);
         onStatusRef.current(next);
       })
       .catch(() => {});
@@ -2285,17 +2297,7 @@ export default function App() {
    * takes two booleans because a scrolled list is cut at the top and at the
    * bottom at the same time, and each edge answers on its own.
    */
-  const [moreBelow, setMoreBelow] = useState(false);
-  const [moreAbove, setMoreAbove] = useState(false);
-
-  /**
-   * The mask for the edges, or nothing at all.
-   *
-   * It is built here and not inside the `<main>` so that the two spellings are
-   * the same value: a mask written twice with different gradients is a mask
-   * that shows whichever side the engine happened to prefer.
-   */
-  const fade = fadeMask(moreAbove, moreBelow);
+  // Not state: see `scrollEdges`. The mask on `<main>` is written onto it below.
 
   /**
    * The scroll container is measured, not guessed.
@@ -2320,9 +2322,15 @@ export default function App() {
 
     const update = () => {
       const below = el.scrollHeight - el.scrollTop - el.clientHeight > 4;
-      setMoreBelow((prev) => (prev === below ? prev : below));
       const above = el.scrollTop > 4;
-      setMoreAbove((prev) => (prev === above ? prev : above));
+      // Built in one place so the two spellings are the same value: a mask written
+      // twice with different gradients shows whichever side the engine preferred.
+      const fade = fadeMask(above, below) ?? "";
+      if (el.style.maskImage !== fade) {
+        el.style.maskImage = fade;
+        el.style.webkitMaskImage = fade;
+      }
+      setScrollEdges(above, below);
     };
 
     update();
@@ -2932,7 +2940,6 @@ export default function App() {
     lyrics: lyrics.data,
     loading: lyrics.isLoading,
     error: lyrics.error ? explain(lyrics.error) : null,
-    positionMs: status?.positionMs ?? 0,
     playing: status?.playing ?? false,
     title: loadedTrack?.name ?? "",
     artists: loadedTrack ? trackArtists(loadedTrack) : "",
@@ -3438,8 +3445,6 @@ export default function App() {
           // box, so it stays put while the list moves under it. On the content
           // it would travel with the list and fade the wrong edge.
           style={{
-            WebkitMaskImage: fade,
-            maskImage: fade,
             ...(!MOBILE
               ? {
                   left: libraryOpen ? (railOnly ? 112 : libraryPanelWidth + 40) : 36,
@@ -3581,7 +3586,7 @@ export default function App() {
               lyrics are only worth reading with the transport right there — which
               it always is, on the player bar.
             */
-              <LyricsPanel {...desktopLyrics} />
+              <FollowingLyrics {...desktopLyrics} />
             ) : friendsView ? (
               <FriendsScreen t={t} />
             ) : detail ? (
@@ -3778,9 +3783,7 @@ export default function App() {
         </main>
 
         {!MOBILE && (
-          <EdgeFade
-            above={moreAbove}
-            below={moreBelow}
+          <FollowingEdgeFade
             barPresent={barPresent}
             left={libraryOpen ? (railOnly ? 112 : libraryPanelWidth + 40) : 36}
             right={queueOpen ? queuePanelWidth + 40 : 36}
@@ -3844,12 +3847,11 @@ export default function App() {
           }
           lyrics={
             MOBILE && (
-              <LyricsPanel
+              <FollowingLyrics
                 t={t}
                 lyrics={lyrics.data}
                 loading={lyrics.isLoading}
                 error={lyrics.error ? explain(lyrics.error) : null}
-                positionMs={status?.positionMs ?? 0}
                 playing={status?.playing ?? false}
                 title={loadedTrack?.name ?? ""}
                 artists={loadedTrack ? trackArtists(loadedTrack) : ""}
@@ -3915,7 +3917,7 @@ export default function App() {
                 </div>
               )}
               <div className="relative h-full">
-                <LyricsPanel {...desktopLyrics} cinema />
+                <FollowingLyrics {...desktopLyrics} cinema />
               </div>
             </motion.div>
           )}

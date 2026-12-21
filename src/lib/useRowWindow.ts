@@ -5,6 +5,13 @@ import { flushSync } from "react-dom";
 const WINDOW_FROM = 60;
 /** Rows drawn past each edge of the visible part, so a fast scroll never shows a gap. */
 const OVERSCAN = 40;
+/**
+ * What is drawn at once when the screen has nothing to show: a few rows past each
+ * edge, no more. The rest of the overscan follows when the scrolling pauses.
+ */
+const NEAR = 10;
+/** Quiet time after the last scroll before the overscan is filled in. */
+const FILL_MS = 120;
 
 /**
  * Which rows of a long list are near the screen: `[first, last)` and the
@@ -43,11 +50,12 @@ export function useRowWindow(
     const target: HTMLElement | Window = scroller ?? window;
 
     let drawn = { first: -1, last: -1 };
+    let fill: number | null = null;
     // Called from the scroll event itself and committed with `flushSync`, so
     // the rows exist before the frame is painted: deferred to the next frame,
     // a fast scroll outran them and the list was seen filling in row by row.
     // It only renders when the visible part gets near an edge of what is drawn.
-    const update = (sync: boolean) => {
+    const update = (sync: boolean, force = false) => {
       const rows = el.querySelectorAll<HTMLElement>("[data-row]");
       if (rows.length > 1)
         pitchRef.current = rows[1].offsetTop - rows[0].offsetTop || pitchRef.current;
@@ -62,13 +70,32 @@ export function useRowWindow(
       const covered =
         drawn.first <= Math.max(0, seenFirst - margin) &&
         drawn.last >= Math.min(count, seenLast + margin);
-      if (covered) return;
-      const first = Math.min(count, Math.max(0, seenFirst - OVERSCAN));
-      const last = Math.min(count, Math.max(first, seenLast + OVERSCAN));
-      drawn = { first, last };
-      // Not inside the effect's own first call: React refuses `flushSync` there.
-      if (sync) flushSync(() => setRange({ first, last, pitch }));
-      else setRange({ first, last, pitch });
+      if (covered && !force) return;
+      const draw = (overscan: number, flush: boolean) => {
+        const first = Math.min(count, Math.max(0, seenFirst - overscan));
+        const last = Math.min(count, Math.max(first, seenLast + overscan));
+        drawn = { first, last };
+        // Not inside the effect's own first call: React refuses `flushSync` there.
+        if (flush) flushSync(() => setRange({ first, last, pitch }));
+        else setRange({ first, last, pitch });
+      };
+      // **A jump draws what is on screen first and the rest afterwards.** Drawing
+      // ninety rows inside the scroll event is what left a blink of empty card
+      // on a weak PC (a quarter of a second at 6x): the viewer waited for rows
+      // they were not looking at. It is only for a jump that lands outside what is
+      // drawn: walking toward an edge it already has, the whole overscan is drawn
+      // as before, and drawing little and often there cost eleven times more.
+      const empty = seenFirst >= drawn.last || seenLast <= drawn.first;
+      if (sync && empty) {
+        draw(NEAR, true);
+        if (fill !== null) window.clearTimeout(fill);
+        fill = window.setTimeout(() => {
+          fill = null;
+          update(false, true);
+        }, FILL_MS);
+        return;
+      }
+      draw(OVERSCAN, sync);
     };
 
     const onScroll = () => update(true);
@@ -76,6 +103,7 @@ export function useRowWindow(
     target.addEventListener("scroll", onScroll, { passive: true });
     addEventListener("resize", onScroll);
     return () => {
+      if (fill !== null) window.clearTimeout(fill);
       target.removeEventListener("scroll", onScroll);
       removeEventListener("resize", onScroll);
     };

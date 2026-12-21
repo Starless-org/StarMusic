@@ -27,6 +27,7 @@ const PANEL_PX = 240;
 const at = (index: number) => ({ "--i": index }) as React.CSSProperties;
 
 import { SHEET_EXIT, SPRING_SHEET } from "../lib/motion";
+import { thumbnail } from "../lib/thumbnail";
 
 type LibrarySidebarProps = {
   width?: number;
@@ -583,9 +584,10 @@ export function LibrarySidebar({
                             </span>
                           ) : cover ? (
                             <img
-                              src={cover.url}
+                              src={thumbnail(cover.url, 36)}
                               alt=""
                               loading="lazy"
+                              decoding="async"
                               className="size-9 shrink-0 rounded-[9px] object-cover"
                             />
                           ) : (

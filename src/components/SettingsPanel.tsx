@@ -192,6 +192,9 @@ const OPACITY_COMMIT_MS = 150;
  * more events than anybody can see.
  */
 const LIVE_APPLY_MS = 66;
+/** Above this cost, applying is left for when the hand rests this long. */
+const SLOW_APPLY_MS = 100;
+const REST_APPLY_MS = 120;
 
 /**
  * How long the panel stays away after a slider is let go: just past `LIVE_APPLY_MS`,
@@ -219,6 +222,7 @@ function useLiveCommit<T>(apply: (value: T) => void, save: (value: T) => void) {
   const applyTimer = useRef<number | null>(null);
   const saveTimer = useRef<number | null>(null);
   const lastApply = useRef(0);
+  const applyCost = useRef(0);
 
   const commit = useMemo(() => {
     const cancel = () => {
@@ -234,10 +238,22 @@ function useLiveCommit<T>(apply: (value: T) => void, save: (value: T) => void) {
         if (applyTimer.current !== null) window.clearTimeout(applyTimer.current);
         const run = () => {
           applyTimer.current = null;
-          lastApply.current = performance.now();
+          const began = performance.now();
+          lastApply.current = began;
           latest.current.apply(value);
+          // Reading a size makes the browser do the restyle now, so it is timed
+          // here: a timer after the frame only ran once the drag was over.
+          void document.body.offsetHeight;
+          applyCost.current = performance.now() - began;
         };
-        const wait = LIVE_APPLY_MS - (performance.now() - lastApply.current);
+        // **Where applying is slow, the window waits for the hand to rest.**
+        // It restyles everything that reads the value — 170 to 440 ms on a weak
+        // PC — and at any pace in the middle of a drag, the thumb stopped
+        // answering for that long. Every push starts the wait over.
+        const wait =
+          applyCost.current > SLOW_APPLY_MS
+            ? REST_APPLY_MS
+            : LIVE_APPLY_MS - (performance.now() - lastApply.current);
         if (wait <= 0) run();
         else applyTimer.current = window.setTimeout(run, wait);
 
@@ -1495,6 +1511,77 @@ function Prerelease({ t }: { t: Record<StringKey, string> }) {
 }
 
 /**
+ * The opacity's number, slider and swatch.
+ *
+ * **It keeps its own copy while the hand moves.** In `Custom` the number re-rendered
+ * the whole section on every pointer event, which on a weak PC was most of what a
+ * drag cost; `Custom` hears the value once the hand stops.
+ */
+function OpacityScale({
+  t,
+  value,
+  onChange,
+}: {
+  t: Record<StringKey, string>;
+  value: number | null;
+  onChange: (value: number) => void;
+}) {
+  const [asked, setAsked] = useState(value);
+  useEffect(() => setAsked(value), [value]);
+  const shown = asked ?? SURFACE_OPACITY_DEFAULT;
+
+  return (
+    /*
+      **On the phone the scale takes the row, and the number only its own
+      width.** The control goes under the text at the full width there, but the
+      column with the slider and its two ends did not grow: the slider sat at its
+      narrowest, "Transparente" and "Sólido" ran into one word under it, and the
+      number kept the 74px it reserves beside a desktop slider. `flex-1` does
+      nothing on the desktop, where the control is as wide as its content.
+    */
+    <span className="flex items-center gap-3">
+      <span
+        className={`${isMobile() ? "min-w-[40px]" : "min-w-[74px]"} text-right text-[12px] text-ink-faint tabular`}
+      >
+        {asked === null ? "…" : `${asked}%`}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <PeekSlider
+          value={shown}
+          valueText={`${shown}%`}
+          min={SURFACE_OPACITY_MIN}
+          max={SURFACE_OPACITY_MAX}
+          step={1}
+          disabled={asked === null}
+          onChange={(next) => {
+            setAsked(next);
+            onChange(next);
+          }}
+          label={t.surfaceOpacity}
+        />
+        <span className="flex justify-between gap-3 text-[11.5px] text-ink-faint">
+          <span>{t.surfaceOpacityClear}</span>
+          <span>{t.surfaceOpacitySolid}</span>
+        </span>
+      </span>
+      {/*
+        The swatch is what makes this control legible while it is being dragged.
+        The surfaces that read the value are behind this sheet, so without a
+        legend right here the thumb moves and nothing answers.
+
+        It reads its own alpha, not the one the menus read: the legend is a
+        gradient over a 46x28 box and can answer at pointer speed.
+      */}
+      <span
+        aria-hidden="true"
+        className="surface-legend"
+        style={{ "--legend-alpha": shown / 100 } as CSSProperties}
+      />
+    </span>
+  );
+}
+
+/**
  * Where the app stops deciding for the user.
  *
  * One control on purpose: this section earns its place by existing, and the second
@@ -1505,6 +1592,7 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
   const [accent, setAccent] = useState<string | null>(null);
   const [tint, setTint] = useState<string | null>(null);
   const opacityCommit = useLiveCommit<number>(applySurfaceOpacity, (value) => {
+    setOpacity(value);
     void setSurfaceOpacity(value).catch(() => {});
   });
   const [resetStep, setResetStep] = useState<"idle" | "confirm" | "busy">("idle");
@@ -1558,7 +1646,7 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
    * Three answers, on purpose.
    *
    * **The number and the thumb answer at pointer speed, the surfaces about 15 times
-   * a second, and the disk once the hand stops.** The applied value is
+   * a second —only at rest on a slow machine—, and the disk once the hand stops.** The applied value is
    * `--surface-alpha`, and every surface in the app reads it, so applying it on every
    * pointer event is what made this control feel heavy. It still has to be seen while
    * it is dragged, and the panel has stepped aside for that, which also takes the
@@ -1906,56 +1994,7 @@ function Custom({ t, part }: { t: Record<StringKey, string>; part: CustomPart })
                 : undefined
             }
           >
-            {/*
-              **On the phone the scale takes the row, and the number only its
-              own width.** The control goes under the text at the full width
-              there, but the column with the slider and its two ends did not
-              grow: the slider sat at its narrowest, "Transparente" and
-              "Sólido" ran into one word under it, and the number kept the
-              74px it reserves beside a desktop slider. `flex-1` does nothing
-              on the desktop, where the control is as wide as its content.
-            */}
-            <span className="flex items-center gap-3">
-              <span
-                className={`${isMobile() ? "min-w-[40px]" : "min-w-[74px]"} text-right text-[12px] text-ink-faint tabular`}
-              >
-                {opacity === null ? "…" : `${opacity}%`}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <PeekSlider
-                  value={opacity ?? SURFACE_OPACITY_DEFAULT}
-                  valueText={`${opacity ?? SURFACE_OPACITY_DEFAULT}%`}
-                  min={SURFACE_OPACITY_MIN}
-                  max={SURFACE_OPACITY_MAX}
-                  step={1}
-                  disabled={opacity === null}
-                  onChange={change}
-                  label={t.surfaceOpacity}
-                />
-                <span className="flex justify-between gap-3 text-[11.5px] text-ink-faint">
-                  <span>{t.surfaceOpacityClear}</span>
-                  <span>{t.surfaceOpacitySolid}</span>
-                </span>
-              </span>
-              {/*
-                The swatch is what makes this control legible while it is being
-                dragged. The surfaces that read the value are behind this sheet,
-                so without a legend right here the thumb moves and nothing answers.
-
-                It reads its own alpha, not the one the menus read: the legend is
-                a gradient over a 46x28 box and can answer at pointer speed, while
-                `--surface-alpha` only moves once the hand stops.
-              */}
-              <span
-                aria-hidden="true"
-                className="surface-legend"
-                style={
-                  {
-                    "--legend-alpha": (opacity ?? SURFACE_OPACITY_DEFAULT) / 100,
-                  } as CSSProperties
-                }
-              />
-            </span>
+            <OpacityScale t={t} value={opacity} onChange={opacityCommit.push} />
           </Row>
         </Group>
       </>

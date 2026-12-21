@@ -1,6 +1,6 @@
 import { Clock, Play } from "lucide-react";
 import { motion } from "motion/react";
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import type { StringKey } from "../lib/i18n";
 import { SPRING } from "../lib/motion";
 import {
@@ -13,6 +13,7 @@ import {
   type TrackListView,
   trackRowKeys,
 } from "../lib/spotify";
+import { thumbnail } from "../lib/thumbnail";
 import { useRowWindow } from "../lib/useRowWindow";
 import { isMobile } from "../lib/version";
 import { ArtistLine } from "./ArtistLine";
@@ -158,15 +159,12 @@ export function PlaylistTrackList({
           animate={{ opacity: 1 }}
           transition={SPRING}
         >
-          {first > 0 && <div style={{ height: first * pitch }} aria-hidden />}
+          {first > 0 && <div style={ghostRows(first, pitch)} aria-hidden />}
           {tracks.slice(first, last).map((track, offset) => {
             const index = first + offset;
             const isPlaying = track.id === nowPlayingId;
             const isLoading = track.id === loadingId;
             const isFailed = track.id === failedId;
-            const cover = coverImage(track.album?.images);
-            const album = track.album;
-            const addedAt = formatAddedAt(track.added_at, lang);
 
             if (MOBILE) {
               return (
@@ -185,141 +183,26 @@ export function PlaylistTrackList({
             }
 
             return (
-              <motion.div
+              <PlaylistRow
                 key={rowKeys[index]}
-                role="button"
-                tabIndex={0}
-                onClick={() => onPlay(track)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
-                  e.preventDefault();
-                  onPlay(track);
-                }}
-                data-row
-                className={`group grid cursor-pointer items-center gap-4 border-b border-white/8 px-4 ${
-                  compact ? "py-1" : "py-2"
-                } text-left transition-colors duration-200 last:border-b-0 hover:bg-white/6 ${
-                  isPlaying ? "bg-white/6" : ""
-                }`}
-                style={{ gridTemplateColumns: columns }}
-              >
-                <span className="relative grid place-items-center text-right">
-                  <span
-                    className={`tabular text-[13px] ${
-                      isFailed
-                        ? "text-warn-ink"
-                        : isPlaying
-                          ? "text-accent-ink"
-                          : "text-ink-faint group-hover:opacity-0"
-                    } ${isPlaying || isLoading ? "opacity-0" : ""}`}
-                  >
-                    {index + 1}
-                  </span>
-
-                  {/* In the exact slot the number occupied, so the hand does not have
-                    to travel between reading a row and playing it. */}
-                  <motion.button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onPlay(track);
-                    }}
-                    whileTap={{ scale: 0.88 }}
-                    transition={SPRING}
-                    aria-label={`${t.play} — ${track.name}`}
-                    className={`absolute grid size-7 place-items-center rounded-pill transition-opacity duration-150 ${
-                      isPlaying
-                        ? "opacity-100"
-                        : isFailed
-                          ? "text-warn-ink opacity-100 group-hover:opacity-0"
-                          : "text-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                    }`}
-                  >
-                    {/* The one thing in the app allowed to breathe forever — and it is
-                      the one thing the user is listening for. */}
-                    {isPlaying ? (
-                      <Equalizer />
-                    ) : (
-                      <Play className="size-4 fill-current" strokeWidth={0} />
-                    )}
-                  </motion.button>
-
-                  {isLoading && !isPlaying && (
-                    <span className="absolute size-2 animate-pulse rounded-pill bg-accent" />
-                  )}
-                </span>
-
-                <div className="flex min-w-0 items-center gap-3">
-                  {compact ? null : cover ? (
-                    <span className="size-9 shrink-0 overflow-hidden rounded-[8px]">
-                      <img
-                        src={cover.url}
-                        alt=""
-                        loading="lazy"
-                        className="size-full object-cover"
-                      />
-                    </span>
-                  ) : (
-                    <span className="size-9 shrink-0 rounded-[8px] bg-white/8" aria-hidden />
-                  )}
-                  <div className={compact ? "flex min-w-0 items-baseline gap-2" : "min-w-0"}>
-                    <p
-                      className={`truncate text-[13.5px] font-semibold ${isPlaying ? "text-accent-ink" : ""}`}
-                    >
-                      {track.name}
-                    </p>
-                    <ArtistLine
-                      track={track}
-                      onOpenArtist={onOpenArtist}
-                      className="truncate text-[12.5px] text-ink-muted"
-                    />
-                  </div>
-                </div>
-
-                {/*
-                The album, as a door.
-
-                **The stop lives here rather than in a shared component**, because
-                this column is optional and the row around it is itself a button:
-                a click that opened an album and started the song at the same time
-                is neither of those things. The artist's line has the same guard,
-                one file over, for the same reason.
-              */}
-                <span className="min-w-0 truncate text-[12.5px] text-ink-muted">
-                  {album && onOpenAlbum ? (
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onOpenAlbum(album);
-                      }}
-                      title={album.name}
-                      className="block max-w-full truncate text-left transition-colors duration-150 hover:text-ink hover:underline"
-                    >
-                      {album.name}
-                    </button>
-                  ) : (
-                    (track.album?.name ?? "—")
-                  )}
-                </span>
-
-                <span className="min-w-0 truncate text-[12.5px] text-ink-muted">
-                  {addedAt ?? "—"}
-                </span>
-
-                <span className="tabular text-right text-[12.5px] text-ink-muted">
-                  {formatDuration(track.duration_ms)}
-                </span>
-
-                {/* The menu stops the row from firing: the dots are a control that
-                  happens to sit on a row, and a click that both opened a menu and
-                  started the song is not a control at all. */}
-                {trackMenu?.(track)}
-              </motion.div>
+                track={track}
+                index={index}
+                isPlaying={isPlaying}
+                isLoading={isLoading}
+                isFailed={isFailed}
+                compact={compact}
+                columns={columns}
+                lang={lang}
+                t={t}
+                onPlay={onPlay}
+                onOpenArtist={onOpenArtist}
+                onOpenAlbum={onOpenAlbum}
+                trackMenu={trackMenu}
+              />
             );
           })}
           {last < tracks.length && (
-            <div style={{ height: (tracks.length - last) * pitch }} aria-hidden />
+            <div style={ghostRows(tracks.length - last, pitch)} aria-hidden />
           )}
         </motion.div>
       )}
@@ -334,6 +217,192 @@ export function PlaylistTrackList({
     </div>
   );
 }
+
+/**
+ * The stand-in for rows that are not drawn: the space they take, ruled like rows.
+ *
+ * A fast scroll outruns the window on a weak PC, and what was seen then was an empty
+ * card with the picture blurred behind it, a blink of nothing. The same separators
+ * the rows have, repeated, make that moment read as a list still arriving.
+ */
+function ghostRows(count: number, pitch: number): React.CSSProperties {
+  return {
+    height: count * pitch,
+    backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${pitch - 1}px, rgb(255 255 255 / 0.08) ${pitch - 1}px, rgb(255 255 255 / 0.08) ${pitch}px)`,
+  };
+}
+
+type PlaylistRowProps = {
+  track: Track;
+  index: number;
+  isPlaying: boolean;
+  isLoading: boolean;
+  isFailed: boolean;
+  compact: boolean;
+  columns: string;
+  lang: string;
+  t: Record<StringKey, string>;
+  onPlay: (track: Track) => void;
+  onOpenArtist?: (artist: Artist) => void;
+  onOpenAlbum?: (album: Album) => void;
+  trackMenu?: (track: Track) => React.ReactNode;
+};
+
+/**
+ * One row of the table, **memoised**.
+ *
+ * The list re-renders on every shift of its window while it scrolls, and each shift
+ * rebuilt every row it draws —some ninety— to add a few new ones: on a weak PC that
+ * was what scrolling cost. With the props the same, a row that was already there is
+ * left alone. The props are the same while only the window moves: it is the list that
+ * re-renders, not whoever hands it `onPlay` and `trackMenu`.
+ */
+const PlaylistRow = memo(function PlaylistRow({
+  track,
+  index,
+  isPlaying,
+  isLoading,
+  isFailed,
+  compact,
+  columns,
+  lang,
+  t,
+  onPlay,
+  onOpenArtist,
+  onOpenAlbum,
+  trackMenu,
+}: PlaylistRowProps) {
+  const cover = coverImage(track.album?.images);
+  const album = track.album;
+  const addedAt = formatAddedAt(track.added_at, lang);
+
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a <button> cannot hold the row's own play and menu buttons.
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onPlay(track)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        onPlay(track);
+      }}
+      data-row
+      className={`group grid cursor-pointer items-center gap-4 border-b border-white/8 px-4 ${
+        compact ? "py-1" : "py-2"
+      } text-left transition-colors duration-200 last:border-b-0 hover:bg-white/6 ${
+        isPlaying ? "bg-white/6" : ""
+      }`}
+      style={{ gridTemplateColumns: columns }}
+    >
+      <span className="relative grid place-items-center text-right">
+        <span
+          className={`tabular text-[13px] ${
+            isFailed
+              ? "text-warn-ink"
+              : isPlaying
+                ? "text-accent-ink"
+                : "text-ink-faint group-hover:opacity-0"
+          } ${isPlaying || isLoading ? "opacity-0" : ""}`}
+        >
+          {index + 1}
+        </span>
+
+        {/* In the exact slot the number occupied, so the hand does not have
+            to travel between reading a row and playing it. */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPlay(track);
+          }}
+          aria-label={`${t.play} — ${track.name}`}
+          className={`absolute grid size-7 place-items-center rounded-pill transition-[opacity,transform] duration-150 active:scale-[0.88] ${
+            isPlaying
+              ? "opacity-100"
+              : isFailed
+                ? "text-warn-ink opacity-100 group-hover:opacity-0"
+                : "text-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          }`}
+        >
+          {/* The one thing in the app allowed to breathe forever — and it is
+              the one thing the user is listening for. */}
+          {isPlaying ? <Equalizer /> : <Play className="size-4 fill-current" strokeWidth={0} />}
+        </button>
+
+        {isLoading && !isPlaying && (
+          <span className="absolute size-2 animate-pulse rounded-pill bg-accent" />
+        )}
+      </span>
+
+      <div className="flex min-w-0 items-center gap-3">
+        {compact ? null : cover ? (
+          <span className="size-9 shrink-0 overflow-hidden rounded-[8px]">
+            <img
+              src={thumbnail(cover.url, 36)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="size-full object-cover"
+            />
+          </span>
+        ) : (
+          <span className="size-9 shrink-0 rounded-[8px] bg-white/8" aria-hidden />
+        )}
+        <div className={compact ? "flex min-w-0 items-baseline gap-2" : "min-w-0"}>
+          <p
+            className={`truncate text-[13.5px] font-semibold ${isPlaying ? "text-accent-ink" : ""}`}
+          >
+            {track.name}
+          </p>
+          <ArtistLine
+            track={track}
+            onOpenArtist={onOpenArtist}
+            className="truncate text-[12.5px] text-ink-muted"
+          />
+        </div>
+      </div>
+
+      {/*
+        The album, as a door.
+
+        **The stop lives here rather than in a shared component**, because
+        this column is optional and the row around it is itself a button:
+        a click that opened an album and started the song at the same time
+        is neither of those things. The artist's line has the same guard,
+        one file over, for the same reason.
+      */}
+      <span className="min-w-0 truncate text-[12.5px] text-ink-muted">
+        {album && onOpenAlbum ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenAlbum(album);
+            }}
+            title={album.name}
+            className="block max-w-full truncate text-left transition-colors duration-150 hover:text-ink hover:underline"
+          >
+            {album.name}
+          </button>
+        ) : (
+          (track.album?.name ?? "—")
+        )}
+      </span>
+
+      <span className="min-w-0 truncate text-[12.5px] text-ink-muted">{addedAt ?? "—"}</span>
+
+      <span className="tabular text-right text-[12.5px] text-ink-muted">
+        {formatDuration(track.duration_ms)}
+      </span>
+
+      {/* The menu stops the row from firing: the dots are a control that
+          happens to sit on a row, and a click that both opened a menu and
+          started the song is not a control at all. */}
+      {trackMenu?.(track)}
+    </div>
+  );
+});
 
 /**
  * The mark that says which row is sounding.

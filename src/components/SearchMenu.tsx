@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import type { StringKey } from "../lib/i18n";
 import { MENU } from "../lib/motion";
 import { coverImage, type Track, trackArtists, trackRowKeys } from "../lib/spotify";
+import { thumbnail } from "../lib/thumbnail";
 
 /** Lets the input point `aria-activedescendant` at the highlighted row. */
 export const SEARCH_MENU_ID = "star-music-search-menu";
@@ -156,7 +157,13 @@ export function SearchMenu({
                 </span>
               ) : cover ? (
                 <span className="size-8 shrink-0 overflow-hidden rounded-[8px]">
-                  <img src={cover.url} alt="" loading="lazy" className="size-full object-cover" />
+                  <img
+                    src={thumbnail(cover.url, 32)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="size-full object-cover"
+                  />
                 </span>
               ) : (
                 <span className="size-8 shrink-0 rounded-[8px] bg-white/8" aria-hidden />

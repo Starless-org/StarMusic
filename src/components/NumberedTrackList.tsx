@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import type { StringKey } from "../lib/i18n";
 import { SPRING } from "../lib/motion";
 import { type Artist, coverImage, formatDuration, type Track, trackRowKeys } from "../lib/spotify";
+import { thumbnail } from "../lib/thumbnail";
 import { isMobile } from "../lib/version";
 import { ArtistLine } from "./ArtistLine";
 import { PhoneTrackRow } from "./PhoneTrackRow";
@@ -189,9 +190,10 @@ export function NumberedTrackList({
                   {cover ? (
                     <span className="size-9 shrink-0 overflow-hidden rounded-[8px]">
                       <img
-                        src={cover.url}
+                        src={thumbnail(cover.url, 36)}
                         alt=""
                         loading="lazy"
+                        decoding="async"
                         className="size-full object-cover"
                       />
                     </span>

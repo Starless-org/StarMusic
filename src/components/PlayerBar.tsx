@@ -17,13 +17,13 @@ import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCoverTint } from "../lib/coverTint";
 import type { StringKey } from "../lib/i18n";
+import { type PlaybackState, usePlaybackPosition } from "../lib/playbackPosition";
 import {
   coverImage,
   explain,
   formatDuration,
   isDark,
   onBeat,
-  type PlaybackStatus,
   seekPlayback,
   setVolume,
   type Track,
@@ -50,7 +50,7 @@ type PlayerBarProps = {
   onNewPlaylist: (track: Track) => void;
   /** The track the backend is actually holding. Null before anything is played. */
   track: Track | null;
-  status: PlaybackStatus | null;
+  status: PlaybackState | null;
   /**
    * The DJ, while it is talking.
    *
@@ -237,7 +237,7 @@ export function PlayerBar({
     if (present) setGone(false);
   }, [present]);
 
-  const position = status?.positionMs ?? 0;
+  const position = usePlaybackPosition();
   const duration = status?.durationMs ?? track?.duration_ms ?? 0;
 
   /**

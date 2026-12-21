@@ -358,6 +358,44 @@ cuenta (por eso el plan lo reemplaza por un Job Object), así que sobreestima.
   la foto en caché, que se puede hacer ya en el webview) y el comportamiento en un
   PC débil de verdad, que esta simulación no mide bien.
 
+**Fase 0, segunda tanda: con #239 y #243 puestos** (otra release, de una mezcla
+local de las dos ramas, medida igual, con música; «Muy pocos» es el freno 6x más
+dos núcleos). Se midió también `develop` + #243 sin #239 para separar qué hizo cada
+una.
+
+| Con música | `develop` + #243 | #239 + #243 |
+|---|---|---|
+| CPU del árbol, Normal | 16–17% de un núcleo | 17–25% |
+| GPU, Normal | 8–15% | 4–37% (según el golpe del bajo), media ~18% |
+| Desplazar, Normal | 132 fps, ninguna tarea larga | 117 fps, 3 tareas largas, script 204 ms |
+| Saltos largos, Normal | 22–49 ms | 32–39 ms |
+| Desplazar, Muy pocos | 63 fps, 24–25 tareas largas (3,3–3,9 s), script 2,6–3,1 s | **78–83 fps, 11–16 tareas largas (1,1–1,5 s), script 0,56–0,65 s** |
+| Saltos largos, Muy pocos | 295–510 ms | **98–187 ms** |
+| Reposo con música, Muy pocos, 10 s | 125 fps, 20 tareas largas, script 2,7 s | **163 fps, ninguna tarea larga, script 0,23 s** |
+| Pausada, con canción actual | — | ~5% de un núcleo |
+
+Lo que dice, sin adornos:
+
+- **#243 es la mejora de la música**: de 58–75% a 17–25% de un núcleo, y la GPU
+  de 40–50% a una media de ~18%. Con los anillos del volumen ocultos la GPU baja
+  a una media de ~10%, así que los anillos, ya a pasos, siguen costando casi la
+  mitad de lo que queda. No se miró a ojo en movimiento: las barras a unos siete
+  cuadros por segundo y los anillos de cinco pasos pueden verse escalonados.
+- **#239 es la mejora de «Muy pocos»**: con música, el trabajo de JavaScript
+  en reposo baja unas doce veces (2,7 s a 0,23 s) y el desplazamiento unas cinco
+  (2,6–3,1 s a 0,56–0,65 s). Es la causa del «se entrecorta con música» que se
+  veía en el desarrollo: sin #239 cada medio segundo se redibujaba la app entera.
+- **No mejoró, e incluso se movió para peor, el arranque ni la memoria**: tres
+  arranques dieron primer pintado 0,92–1,35 s (antes 0,72–0,77 s) y biblioteca
+  2,7–3,3 s; la memoria fue 507–651 MB de conjunto de trabajo según el momento
+  (452 MB antes, en reposo). Es ruido de una máquina compartida con otras apps y
+  de que el arranque recién abierto sigue bajando portadas durante un minuto, no
+  una regresión demostrada; pero tampoco es una mejora, y es justo el hueco que
+  la reescritura tiene que cerrar.
+- **Sobra una mejora pequeña**: la marca de la canción actual sigue «respirando»
+  con la música en pausa (~5% de un núcleo). Pararla cuando está en pausa es
+  trivial y no hace falta esperar a la reescritura.
+
 **Consecuencia para el plan.** La decisión de migrar es del dueño y se mantiene.
 Pero la Fase 1 pasa a tener una puerta más honesta: no «¿egui llega a las metas?»
 sino **«¿egui llega a las metas de memoria y arranque que el webview no puede, sin

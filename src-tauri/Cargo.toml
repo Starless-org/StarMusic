@@ -107,10 +107,15 @@ windows = { version = "0.62", features = [
     "Win32_Security_Cryptography_Sip",
     "Win32_Security_WinTrust",
     "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Kernel",
     "Win32_System_Registry",
+    "Win32_System_Threading",
     "Win32_UI_Shell",
 ] }
+# The development resource limit (`resource_limit.rs`) asks the webview to run
+# slower. Already in the tree through Tauri, at the same version.
+webview2-com = "0.39"
 
 # What only a desktop has. On a phone the system already keeps one process per
 # app and installs the updates, and the single-instance crate compiles empty

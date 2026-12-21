@@ -614,6 +614,12 @@ export const strings = {
     devSimulateUpdate: "Simular una actualización",
     devClearUpdate: "Quitar la simulación",
     devSimulateCrash: "Simular un crash",
+    devResources: "Recursos de la app",
+    devResourcesHint:
+      "Para probarla como en un PC más débil. Pocos: CPU 4× más lenta y 4 procesadores. Muy pocos: 6× y 2. Dura hasta cerrar la app; la tarjeta gráfica sigue activa.",
+    devResourcesNormal: "Normales",
+    devResourcesLow: "Pocos",
+    devResourcesVeryLow: "Muy pocos",
     devCrashPlanted:
       "Listo. Cierra la app y vuelve a abrirla: el aviso de crash aparece al arrancar.",
 
@@ -1318,6 +1324,12 @@ export const strings = {
     devSimulateUpdate: "Simulate an update",
     devClearUpdate: "Clear the simulation",
     devSimulateCrash: "Simulate a crash",
+    devResources: "App resources",
+    devResourcesHint:
+      "To try it as on a weaker PC. Low: CPU 4× slower and 4 processors. Very low: 6× and 2. It lasts until the app closes; the graphics card stays on.",
+    devResourcesNormal: "Normal",
+    devResourcesLow: "Low",
+    devResourcesVeryLow: "Very low",
     devCrashPlanted: "Done. Quit the app and open it again: the crash prompt appears at launch.",
 
     newPlaylist: "New playlist",

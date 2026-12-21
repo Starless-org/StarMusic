@@ -17,6 +17,8 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+mod glass;
+
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -59,6 +61,8 @@ fn main() -> eframe::Result {
 struct Spike {
     started: Instant,
     first_frame_logged: bool,
+    glass: glass::Glass,
+    glass_on: bool,
     playing: bool,
     position: f64,
     last_tick: Option<f64>,
@@ -85,6 +89,8 @@ impl Spike {
         Self {
             started,
             first_frame_logged: false,
+            glass: glass::Glass::default(),
+            glass_on: std::env::var_os("STAR_SPIKE_NOGLASS").is_none(),
             playing: std::env::var_os("STAR_SPIKE_PLAY").is_some(),
             position: 0.0,
             last_tick: None,
@@ -185,6 +191,15 @@ impl eframe::App for Spike {
 
         egui::CentralPanel::default().show(ui, |ui| self.list(ui));
 
+        self.floating_card(&ctx);
+
+        // The worst case on purpose: a frame every refresh, forever. It is what one
+        // looping dot did to the webview's blur, and it is the number that says what
+        // the glass costs when something keeps moving under it.
+        if std::env::var_os("STAR_SPIKE_CONTINUOUS").is_some() {
+            ctx.request_repaint();
+        }
+
         if let Some(auto) = self.autoscroll.as_mut() {
             let dt = auto.last.elapsed().as_secs_f32() * 1000.0;
             auto.last = Instant::now();
@@ -214,6 +229,42 @@ impl eframe::App for Spike {
 }
 
 impl Spike {
+    /// A floating card over the list, like the queue or a menu in the real app: the
+    /// one place the glass is on screen while the list under it moves.
+    #[allow(deprecated)]
+    fn floating_card(&self, ctx: &egui::Context) {
+        let screen = ctx.content_rect();
+        let size = Vec2::new(320.0, 420.0);
+        let pos = egui::pos2(screen.left() + 150.0, screen.top() + 60.0);
+        egui::Area::new(egui::Id::new("card"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                if self.glass_on {
+                    self.glass.paint(
+                        ui,
+                        rect,
+                        16.0,
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 22),
+                    );
+                } else {
+                    ui.painter().rect_filled(
+                        rect,
+                        CornerRadius::same(16),
+                        Color32::from_rgba_unmultiplied(20, 20, 22, 235),
+                    );
+                }
+                let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(16.0)));
+                inner.label(RichText::new("Queue").size(16.0));
+                inner.add_space(8.0);
+                for n in 1..=12 {
+                    inner.label(RichText::new(format!("Up next {n}")).color(INK_DIM));
+                    inner.add_space(4.0);
+                }
+            });
+    }
+
     fn player_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
             ui.add_space(16.0);

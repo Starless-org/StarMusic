@@ -18,6 +18,8 @@ Environment switches, for measuring and nothing else:
 |---|---|
 | `STAR_SPIKE_EXIT_AFTER_FIRST` | prints `first-frame-ms` (from `main`) and closes |
 | `STAR_SPIKE_PLAY` | starts "playing", so the bar asks for a repaint twice a second |
+| `STAR_SPIKE_NOGLASS` | draws the floating card as a plain translucent rectangle, for A/B |
+| `STAR_SPIKE_CONTINUOUS` | asks for a frame every refresh, forever: the worst case for the glass |
 | `STAR_SPIKE_AUTOSCROLL` | scrolls 160 steps (40 down, 40 up, twice) and prints the frame times |
 
 `native/target*` is not covered by `scripts/target-gc.ts`; delete it by hand.
@@ -31,8 +33,8 @@ cache, not the network or a JPEG decoder.
 
 ## What it does not have yet
 
-The glass (blurred backdrop), the real fonts, real image decoding, audio, the
-weak-PC simulator. So these numbers are a **floor**, not a result: the gate is
+Real fonts, real image decoding, audio, the weak-PC simulator, and glass on the
+`wgpu` backend (only `glow` has it so far). So these numbers are a **floor**, not a result: the gate is
 only passed when they hold with those in.
 
 ## Measured (21 Dec 2026, one machine: 12 cores, 180 Hz display, Windows 11)
@@ -57,3 +59,25 @@ only passed when they hold with those in.
   show; that needs a weak PC, not a different build here.
 - `mimalloc` did not win: more private memory, and a little CPU from its
   background work. Not adopted.
+
+## The glass (`glass.rs`)
+
+A floating card over the list, blurred behind: copy the pixels under it, a dual
+Kawase blur (two downsamples, two upsamples), drawn inside a rounded shape with a
+tint. It is a `glow` paint callback, so it sits in the draw order and sees
+everything painted before it. It runs only on frames that are drawn.
+
+| `glow`, 12 cores, 180 Hz | glass | no glass (plain translucent rectangle) |
+|---|---|---|
+| Memory, "playing" (working set) | 92 MB | 72 MB |
+| CPU, "playing" (2 repaints/s) | 0.31% | 0.00% |
+| 160 scroll steps, CPU | 453–500 ms | 406–438 ms |
+| 160 scroll steps, frames over 16 ms | 1 (the first) | 1 (the first) |
+| Worst case, a frame every refresh (180/s), CPU | 26.6% of a core | 20.5% |
+| Same, GPU (all engines, noisy) | 1.7–3.5% | 1.0–8.3% |
+
+The glass costs about 20 MB of textures, a few percent of a core when something
+keeps the window redrawing at full rate, and nothing when the window is idle. The
+webview did the equivalent blur at 45-50% of a GPU core for one looping dot. The
+GPU counter here is read from Windows' per-process engine counters and moves a
+lot between samples, so it says "same order", not a precise ratio.

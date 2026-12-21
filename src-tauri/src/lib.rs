@@ -35,6 +35,9 @@ mod models;
 mod paths;
 mod playback;
 mod report;
+// Development only: the weaker-PC profiles of the dev panel.
+#[cfg(all(debug_assertions, windows))]
+mod resource_limit;
 mod selftest;
 mod settings;
 mod soloist;
@@ -645,6 +648,21 @@ fn simulate_crash() -> Result<(), String> {
     #[cfg(not(debug_assertions))]
     {
         Err("esto sólo existe en una build de desarrollo".into())
+    }
+}
+
+/// Development only: limit CPU and cores to try the app as on a weaker PC.
+/// Gated like `simulate_crash`, and for the same reason.
+#[tauri::command]
+fn set_resource_profile(window: tauri::WebviewWindow, profile: String) -> Result<(), String> {
+    #[cfg(all(debug_assertions, windows))]
+    {
+        resource_limit::apply(&window, &profile)
+    }
+    #[cfg(not(all(debug_assertions, windows)))]
+    {
+        let _ = (window, profile);
+        Err("esto sólo existe en una build de desarrollo para Windows".into())
     }
 }
 
@@ -2653,6 +2671,7 @@ pub fn run() {
             check_prerelease_manifest,
             check_public_manifest,
             simulate_crash,
+            set_resource_profile,
             crash_report_preview,
             submit_crash_report,
             dismiss_crash_report,

@@ -85,6 +85,7 @@ src-tauri/src/
   tray.rs                 el ícono de la bandeja y su menú
   startup.rs              "Iniciar con Windows": el valor en la clave Run
   report.rs               detección de crash, limpiado y envío
+  resource_limit.rs       los perfiles de PC débil del panel de desarrollo; sólo en debug
   keycheck.rs             si Spotify le niega las claves de audio a la cuenta, preguntado al entrar
   soloist.rs              Spotify Soloist para esas cuentas: descarga, clave, proceso y WebSocket
   settings.rs             lo que sobrevive a un reinicio

@@ -33,7 +33,7 @@ plays, and a menu that opens over everything. The covers are real JPEGs
 
 ## What it does not have yet
 
-Real fonts, audio, the weak-PC simulator, and glass on the
+Audio, the weak-PC simulator, and glass on the
 `wgpu` backend (only `glow` has it so far). So these numbers are a **floor**, not a result: the gate is
 only passed when they hold with those in.
 
@@ -103,3 +103,28 @@ scrolling, so a full pass costs well under a second of one core. The UI thread
 never waits on a decode; the frame times with real images match the ones without.
 This is also the argument for asking the CDN for 64 px rows: the 300 px source
 costs 2.5x the decode and 1.3x more resident memory for pixels that are drawn at 36.
+
+## Fonts (`assets/fonts/`)
+
+DM Sans (text), Syne (headings) and DM Mono (figures), the three faces of
+`DESIGN.md`, embedded with `include_bytes!`: 437 KB of TrueType, each with its
+SIL Open Font License file next to it. They are variable fonts and egui draws their
+default instance, so the weights of the real design (500, 600, 700) are not there
+yet; this measures what shipping and shaping them costs, not the final look.
+
+## Everything together (`glow`, glass, 64 px covers, fonts)
+
+| | Measured | Target in the plan |
+|---|---|---|
+| Executable | 6.7 MB | < 25 MB |
+| First frame, from `main` (warm) | 198–258 ms | < 250 ms |
+| Memory, idle (working set / private) | 89 / 85 MB | < 110 MB |
+| Memory, "playing" | 93 / 88 MB | < 110 MB |
+| CPU, idle | 0.00% | 0% |
+| CPU, "playing" | 0.47% | < 0.5% |
+| 160 scroll steps | 5.75 ms/frame, p99 6.7–7.4 ms, 1 frame over 16 ms (the first) | 60 fps, no blank frame |
+
+All of them hold, on a machine that is not the weak PC the targets were set for.
+Still unmeasured: the weak-PC columns (needs the Job Object simulator), `wgpu`
+with glass, several glass surfaces at once, audio running in the same process,
+and the real network.

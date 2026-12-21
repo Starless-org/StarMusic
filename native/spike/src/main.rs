@@ -87,6 +87,7 @@ impl Spike {
         visuals.override_text_color = Some(INK);
         visuals.widgets.hovered.bg_fill = Color32::from_white_alpha(14);
         cc.egui_ctx.set_visuals(visuals);
+        install_fonts(&cc.egui_ctx);
         Self {
             started,
             first_frame_logged: false,
@@ -112,6 +113,47 @@ impl Spike {
             }),
         }
     }
+}
+
+/// The three faces of DESIGN.md, embedded: DM Sans for text, Syne for headings and
+/// DM Mono for figures. They are variable fonts and egui draws their default
+/// instance, so the weights are not all there yet; this measures the weight of
+/// shipping them (and of shaping their glyphs), not the final look.
+fn install_fonts(ctx: &egui::Context) {
+    use std::sync::Arc;
+    let mut fonts = egui::FontDefinitions::default();
+    for (name, bytes) in [
+        ("dm-sans", &include_bytes!("../assets/fonts/DMSans.ttf")[..]),
+        ("syne", &include_bytes!("../assets/fonts/Syne.ttf")[..]),
+        (
+            "dm-mono",
+            &include_bytes!("../assets/fonts/DMMono-Regular.ttf")[..],
+        ),
+    ] {
+        fonts.font_data.insert(
+            name.to_owned(),
+            Arc::new(egui::FontData::from_static(bytes)),
+        );
+    }
+    fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default()
+        .insert(0, "dm-sans".to_owned());
+    fonts
+        .families
+        .entry(egui::FontFamily::Monospace)
+        .or_default()
+        .insert(0, "dm-mono".to_owned());
+    fonts.families.insert(
+        display_family(),
+        vec!["syne".to_owned(), "dm-sans".to_owned()],
+    );
+    ctx.set_fonts(fonts);
+}
+
+fn display_family() -> egui::FontFamily {
+    egui::FontFamily::Name("display".into())
 }
 
 fn mmss(secs: f64) -> String {
@@ -232,7 +274,7 @@ impl Spike {
                     );
                 }
                 let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(16.0)));
-                inner.label(RichText::new("Queue").size(16.0));
+                inner.label(RichText::new("Queue").font(FontId::new(16.0, display_family())));
                 inner.add_space(8.0);
                 for n in 1..=12 {
                     inner.label(RichText::new(format!("Up next {n}")).color(INK_DIM));
@@ -298,7 +340,7 @@ impl Spike {
     fn list(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.add_space(8.0);
-        ui.label(RichText::new("5 000 songs").size(20.0));
+        ui.label(RichText::new("5 000 songs").font(FontId::new(22.0, display_family())));
         ui.add_space(8.0);
 
         // Finished covers become textures, a few per frame. The rest wait for the next
@@ -387,7 +429,7 @@ impl Spike {
                     rect.right_center() - Vec2::new(16.0, 0.0),
                     egui::Align2::RIGHT_CENTER,
                     "3:34",
-                    FontId::proportional(12.0),
+                    FontId::monospace(12.0),
                     INK_DIM,
                 );
                 painter.line_segment(

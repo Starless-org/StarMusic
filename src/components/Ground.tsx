@@ -126,9 +126,9 @@ export function EdgeFade({
   above: boolean;
   below: boolean;
   barPresent: boolean;
-  /** The content column's own edges, in px, so the strips never leave it. */
-  left: number;
-  right: number;
+  /** The content column's own edges, in px or CSS, so the strips never leave it. */
+  left: number | string;
+  right: number | string;
   url: string | null;
   background: Background;
   effect: Effects;
@@ -150,6 +150,7 @@ export function EdgeFade({
     <div
       key={name}
       aria-hidden="true"
+      data-panel-live="left right"
       className={`edge-fade edge-fade-${name} pointer-events-none absolute z-[15] h-11 overflow-hidden ${slide} ${shown ? "" : "opacity-0"}`}
       style={{ ...box, left, right }}
     >
@@ -163,8 +164,13 @@ export function EdgeFade({
       */}
       <div
         data-edge-floor=""
+        data-panel-live="left"
         className={`absolute h-screen bg-ground ${slide}`}
-        style={{ ...copy, left: -left, width: "100vw" }}
+        style={{
+          ...copy,
+          left: typeof left === "number" ? -left : `calc(-1 * ${left})`,
+          width: "100vw",
+        }}
       >
         <Ground {...ground} />
       </div>

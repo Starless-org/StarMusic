@@ -1183,6 +1183,23 @@
   transition-delay: 0s !important;
 }
 
+/* The widths under the pointer, set box by box (lib/panelWidths). **They do not
+   inherit**, so moving one restyles those boxes and not everything inside them. */
+@property --panel-live-left {
+  syntax: "*";
+  inherits: false;
+}
+@property --panel-live-right {
+  syntax: "*";
+  inherits: false;
+}
+
+/* While a panel's edge is dragged, everything it moves keeps up with the
+   pointer (PanelResizeHandle). */
+:root[data-resizing] :is(aside, main, [role="dialog"], .edge-fade, .edge-fade > div) {
+  transition: none !important;
+}
+
 /*
  * Grain: a fixed film of noise over the ground. It is static on purpose — the
  * one thing allowed to move under the glass is the pointer light — and it is

@@ -15,7 +15,7 @@ Two constraints sharpen it, and both come from PRODUCT.md rather than from taste
 
 ## Shape
 
-The expanded library and desktop play queue can be resized horizontally from their inner edges (240–480px, capped by the viewport to preserve the content column). A guide follows the pointer while the content stays fixed; releasing applies the width once. Cancelling the drag keeps the previous width. The width is kept across restarts. The player bar remains full width. Resize separators also support arrow keys, Home and End.
+The expanded library and desktop play queue can be resized horizontally from their inner edges (240–480px, capped by the viewport to preserve the content column). The panel and the content resize with the pointer, without their usual transitions; releasing saves the width. Cancelling the drag restores the previous width. The width is kept across restarts. The player bar remains full width. Resize separators also support arrow keys, Home and End.
 
 Three floating layers over a black ground lit by a grey bloom, and no more.
 

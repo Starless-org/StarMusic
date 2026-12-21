@@ -416,11 +416,7 @@ function NowPlaying({ track, piece }: { track: Track; piece: number }) {
           {/* The same reserved coral that marks the sounding row in the track
               list. One meaning, one colour, everywhere: `live` stays Ember
               whatever accent the person picks (DESIGN.md). */}
-          <motion.span
-            className="absolute bottom-1.5 left-1.5 size-2 rounded-pill bg-live shadow-sm shadow-black/50"
-            animate={{ scale: [1, 1.35, 1] }}
-            transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-          />
+          <span className="mark-breathe absolute bottom-1.5 left-1.5 size-2 rounded-pill bg-live shadow-sm shadow-black/50" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13.5px] font-semibold">{track.name}</span>

@@ -65,7 +65,7 @@ export function PhoneTrackRow({
         {cover && <img src={cover.url} alt="" loading="lazy" className="size-full object-cover" />}
         {loading && !playing && (
           <span className="absolute inset-0 grid place-items-center bg-black/40">
-            <span className="size-2 animate-pulse rounded-pill bg-accent" />
+            <span className="size-2 mark-wait rounded-pill bg-accent" />
           </span>
         )}
       </span>

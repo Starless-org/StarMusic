@@ -181,6 +181,7 @@ This is the part that decides whether the direction survives contact with a real
 - **What sits behind the glass is static.** The bloom is a fixed stack of radials that never repaints; a continuously animating backdrop under a blurred surface is the single worst thing this design could do — it repaints the blur every frame.
 - **`contain: paint`** on glass surfaces, so their repaint cannot leak into the content behind them.
 - **`will-change: transform`**, never `will-change: filter`.
+- **A loop inside a blurred surface moves in steps.** Every frame a mark changes, the compositor draws the surface again, blur included, so a smooth 8px dot in the queue held the GPU at 45-50% of a core on a 180 Hz display, paused or not. The marks that loop (`mark-breathe`, `mark-wait`, `mark-bar` in `index.css`) use `steps()` and run at a few frames a second; measured, the same dot cost 0.4%. A new loop inside a surface does the same, or it does not loop.
 
 If the app ever drops below 60fps, the pointer glow goes first, then blur radius drops to 16px. Dropping the glass entirely is the last resort and probably wrong.
 

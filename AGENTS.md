@@ -104,6 +104,7 @@ docs/landing-hosting.md   dónde vive la landing (en Starless-org/Starless) y el
 docs/soloist.md           la salida de emergencia para las cuentas sin claves: el plan con Soloist
 docs/reportar-reproducciones.md que lo escuchado cuente en la cuenta: la receta y lo que falta medir
 docs/friends.md           amigos: lo medido, el costo, el cifrado y las amenazas (el plan, en docs/plans/)
+docs/plans/native-ui.md   dejar el webview por una interfaz nativa: qué medir antes y en qué orden
 ```
 
 **Antes de tocar la creación de playlists, lee `docs/escribir-playlists.md`.** Es

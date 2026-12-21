@@ -414,6 +414,17 @@ hacer sin esperar: la foto de la biblioteca en caché para el arranque y #243.
    playlist de 5 000 canciones con portadas, un menú abierto encima.
 5. Medir `glow` contra `wgpu`, y `mimalloc` contra el asignador del sistema.
 
+**Avance (21 de diciembre de 2026, PR #244, `native/`):** un prototipo egui con
+`glow`, vidrio desenfocado de verdad (una tarjeta flotante con un desenfoque Kawase
+en la GPU), 5 000 canciones con JPEG reales decodificados fuera del hilo y las tres
+fuentes embebidas llega, en esta máquina, a: 198–258 ms al primer cuadro, 89 MB en
+reposo, 0% de CPU en reposo y 0,47% sonando, un ejecutable de 6,7 MB y ningún cuadro
+tardío al desplazar. `wgpu` perdió (151 MB, 663 ms) y `mimalloc` no ganó. Eso
+cumple la tabla **donde se pudo medir**; falta lo que más pesa para la puerta: la
+columna de PC débil (el simulador con Job Object), varias superficies de vidrio a
+la vez, el audio en el mismo proceso, la red real y `wgpu` con vidrio. El detalle
+y lo que no dice está en `native/README.md`.
+
 **Puerta:** las metas de la tabla, en las dos columnas. Si no se cumplen con
 egui, este plan se detiene y se replantea con esos números.
 

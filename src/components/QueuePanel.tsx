@@ -13,6 +13,7 @@ import {
   trackArtists,
   trackRowKeys,
 } from "../lib/spotify";
+import { thumbnail } from "../lib/thumbnail";
 import { useRowWindow } from "../lib/useRowWindow";
 import { DjArtwork } from "./DjArtwork";
 import { TrackMenu } from "./TrackMenu";
@@ -110,14 +111,20 @@ type QueuePanelProps = {
  * `PlayerBar`'s cover: a colour invented from nothing is a claim that there is
  * artwork there.
  */
-function Cover({ track, className }: { track: Track; className: string }) {
+function Cover({ track, className, px }: { track: Track; className: string; px: number }) {
   const cover = coverImage(track.album?.images);
   if (!cover) {
     return <span className={`${className} bg-white/8`} aria-hidden />;
   }
   return (
     <span className={`${className} overflow-hidden`}>
-      <img src={cover.url} alt="" loading="lazy" className="size-full object-cover" />
+      <img
+        src={thumbnail(cover.url, px)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="size-full object-cover"
+      />
     </span>
   );
 }
@@ -412,7 +419,7 @@ function NowPlaying({ track, piece }: { track: Track; piece: number }) {
     <li className="cascade" style={at(piece)}>
       <div className="flex items-center gap-3 rounded-[14px] bg-white/6 px-2 py-2">
         <span className="relative size-11 shrink-0 rounded-[10px]">
-          <Cover track={track} className="absolute inset-0 size-full rounded-[10px]" />
+          <Cover track={track} px={44} className="absolute inset-0 size-full rounded-[10px]" />
           {/* The same reserved coral that marks the sounding row in the track
               list. One meaning, one colour, everywhere: `live` stays Ember
               whatever accent the person picks (DESIGN.md). */}
@@ -485,7 +492,7 @@ function QueueRow({
           )}
 
           <span className="relative size-9 shrink-0 rounded-[9px]">
-            <Cover track={track} className="absolute inset-0 size-full rounded-[9px]" />
+            <Cover track={track} px={36} className="absolute inset-0 size-full rounded-[9px]" />
             <span className="absolute inset-0 grid place-items-center rounded-[9px] bg-ground/55 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
               <Play className="size-3.5 translate-x-px fill-ink text-ink" strokeWidth={0} />
             </span>

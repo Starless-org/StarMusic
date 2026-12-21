@@ -8,6 +8,7 @@ import {
   type Track as SpotifyTrack,
   trackRowKeys,
 } from "../lib/spotify";
+import { thumbnail } from "../lib/thumbnail";
 import { isMobile } from "../lib/version";
 import { ArtistLine } from "./ArtistLine";
 import { PhoneTrackRow } from "./PhoneTrackRow";
@@ -235,7 +236,13 @@ function Cover({ cover, alt }: { cover: ReturnType<typeof coverImage>; alt: stri
   }
   return (
     <span className="relative size-10 shrink-0 overflow-hidden rounded-[10px]">
-      <img src={cover.url} alt={alt} loading="lazy" className="size-full object-cover" />
+      <img
+        src={thumbnail(cover.url, 40)}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        className="size-full object-cover"
+      />
     </span>
   );
 }

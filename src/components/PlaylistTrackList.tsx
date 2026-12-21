@@ -13,6 +13,7 @@ import {
   type TrackListView,
   trackRowKeys,
 } from "../lib/spotify";
+import { thumbnail } from "../lib/thumbnail";
 import { useRowWindow } from "../lib/useRowWindow";
 import { isMobile } from "../lib/version";
 import { ArtistLine } from "./ArtistLine";
@@ -337,7 +338,13 @@ const PlaylistRow = memo(function PlaylistRow({
       <div className="flex min-w-0 items-center gap-3">
         {compact ? null : cover ? (
           <span className="size-9 shrink-0 overflow-hidden rounded-[8px]">
-            <img src={cover.url} alt="" loading="lazy" className="size-full object-cover" />
+            <img
+              src={thumbnail(cover.url, 36)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="size-full object-cover"
+            />
           </span>
         ) : (
           <span className="size-9 shrink-0 rounded-[8px] bg-white/8" aria-hidden />

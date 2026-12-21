@@ -18,18 +18,18 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod glass;
+mod images;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Color32, ColorImage, CornerRadius, FontId, Rect, RichText, Sense, Stroke, TextureHandle,
+    self, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, TextureHandle,
     TextureOptions, Vec2, load::SizedTexture,
 };
 
 const ROWS: usize = 5_000;
 const ROW_H: f32 = 48.0;
-const COVER_PX: usize = 64;
 const COVER_DRAW: f32 = 36.0;
 /// New covers uploaded per frame. A real decoder runs off-thread and hands back a
 /// few finished images per frame; this is the same budget without the thread.
@@ -68,6 +68,7 @@ struct Spike {
     last_tick: Option<f64>,
     selected: Option<usize>,
     covers: HashMap<usize, TextureHandle>,
+    loader: images::Loader,
     /// Autoscroll for measuring: the same 160 steps the webview test does.
     autoscroll: Option<Autoscroll>,
 }
@@ -96,6 +97,14 @@ impl Spike {
             last_tick: None,
             selected: None,
             covers: HashMap::new(),
+            loader: images::Loader::new(
+                &cc.egui_ctx,
+                std::env::var("STAR_SPIKE_IMG")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(64),
+                2,
+            ),
             autoscroll: autoscroll.then(|| Autoscroll {
                 step: 0,
                 frame_ms: Vec::new(),
@@ -103,44 +112,6 @@ impl Spike {
             }),
         }
     }
-
-    /// A cover is a pure function of the row, so a dropped one can be made again.
-    fn make_cover(ctx: &egui::Context, row: usize) -> TextureHandle {
-        let hue = (row as f32 * 0.618_034) % 1.0;
-        let (r, g, b) = hsv(hue, 0.45, 0.55);
-        let mut px = Vec::with_capacity(COVER_PX * COVER_PX * 4);
-        for y in 0..COVER_PX {
-            for x in 0..COVER_PX {
-                let t = (x + y) as f32 / (2 * COVER_PX) as f32;
-                px.extend_from_slice(&[
-                    (r as f32 * (1.0 - 0.5 * t)) as u8,
-                    (g as f32 * (1.0 - 0.5 * t)) as u8,
-                    (b as f32 * (1.0 - 0.5 * t)) as u8,
-                    255,
-                ]);
-            }
-        }
-        ctx.load_texture(
-            format!("cover-{row}"),
-            ColorImage::from_rgba_unmultiplied([COVER_PX, COVER_PX], &px),
-            TextureOptions::LINEAR,
-        )
-    }
-}
-
-fn hsv(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
-    let i = (h * 6.0).floor();
-    let f = h * 6.0 - i;
-    let (p, q, t) = (v * (1.0 - s), v * (1.0 - f * s), v * (1.0 - (1.0 - f) * s));
-    let (r, g, b) = match i as i32 % 6 {
-        0 => (v, t, p),
-        1 => (q, v, p),
-        2 => (p, v, t),
-        3 => (p, q, v),
-        4 => (t, p, v),
-        _ => (v, p, q),
-    };
-    ((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
 }
 
 fn mmss(secs: f64) -> String {
@@ -216,6 +187,11 @@ impl eframe::App for Spike {
                     v[(v.len() as f32 * 0.99) as usize - 1],
                     v[v.len() - 1],
                     v.iter().filter(|m| **m > 16.7).count()
+                );
+                println!(
+                    "images source-px {} {}",
+                    self.loader.source_px,
+                    self.loader.report()
                 );
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             } else {
@@ -325,6 +301,25 @@ impl Spike {
         ui.label(RichText::new("5 000 songs").size(20.0));
         ui.add_space(8.0);
 
+        // Finished covers become textures, a few per frame. The rest wait for the next
+        // frame instead of making this one late.
+        for n in 0..UPLOADS_PER_FRAME {
+            let Some(done) = self.loader.try_recv() else {
+                break;
+            };
+            self.covers.insert(
+                done.row,
+                ctx.load_texture(
+                    format!("cover-{}", done.row),
+                    done.image,
+                    TextureOptions::LINEAR,
+                ),
+            );
+            if n + 1 == UPLOADS_PER_FRAME {
+                ctx.request_repaint();
+            }
+        }
+
         let mut visible = 0..0;
         let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
         if let Some(auto) = &self.autoscroll {
@@ -335,7 +330,8 @@ impl Spike {
         }
         area.show_rows(ui, ROW_H, ROWS, |ui, range| {
             visible = range.clone();
-            let mut uploads = 0;
+            let mut missing = Vec::new();
+            let near = range.start.saturating_sub(20)..(range.end + 20).min(ROWS);
             for row in range {
                 let (rect, resp) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
@@ -369,14 +365,7 @@ impl Spike {
                         CornerRadius::same(4),
                         Color32::from_white_alpha(10),
                     );
-                    if uploads < UPLOADS_PER_FRAME {
-                        uploads += 1;
-                        self.covers.insert(row, Self::make_cover(&ctx, row));
-                        // One more frame so the cover just made is drawn.
-                        ctx.request_repaint();
-                    } else {
-                        ctx.request_repaint();
-                    }
+                    missing.push(row);
                 }
 
                 let painter = ui.painter();
@@ -406,6 +395,7 @@ impl Spike {
                     Stroke::new(1.0, Color32::from_white_alpha(8)),
                 );
             }
+            self.loader.want(near, missing.into_iter());
         });
 
         // Far rows lose their cover. Keeps the cache bounded however long the list is.

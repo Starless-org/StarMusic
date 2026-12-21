@@ -20,6 +20,7 @@ Environment switches, for measuring and nothing else:
 | `STAR_SPIKE_PLAY` | starts "playing", so the bar asks for a repaint twice a second |
 | `STAR_SPIKE_NOGLASS` | draws the floating card as a plain translucent rectangle, for A/B |
 | `STAR_SPIKE_CONTINUOUS` | asks for a frame every refresh, forever: the worst case for the glass |
+| `STAR_SPIKE_IMG` | source size of the cover JPEGs, `64` (default) or `300` |
 | `STAR_SPIKE_AUTOSCROLL` | scrolls 160 steps (40 down, 40 up, twice) and prints the frame times |
 
 `native/target*` is not covered by `scripts/target-gc.ts`; delete it by hand.
@@ -27,13 +28,12 @@ Environment switches, for measuring and nothing else:
 ## What it draws
 
 A library rail, a 5 000-row list with covers, a player bar that moves while it
-plays, and a menu that opens over everything. Covers are generated, a few per
-frame, and dropped when far from the screen: it measures the UI and the texture
-cache, not the network or a JPEG decoder.
+plays, and a menu that opens over everything. The covers are real JPEGs
+(`images.rs`), decoded off the UI thread and uploaded a few per frame; see below.
 
 ## What it does not have yet
 
-Real fonts, real image decoding, audio, the weak-PC simulator, and glass on the
+Real fonts, audio, the weak-PC simulator, and glass on the
 `wgpu` backend (only `glow` has it so far). So these numbers are a **floor**, not a result: the gate is
 only passed when they hold with those in.
 
@@ -81,3 +81,25 @@ keeps the window redrawing at full rate, and nothing when the window is idle. Th
 webview did the equivalent blur at 45-50% of a GPU core for one looping dot. The
 GPU counter here is read from Windows' per-process engine counters and moves a
 lot between samples, so it says "same order", not a precise ratio.
+
+## Images (`images.rs`)
+
+Two worker threads decode with `zune-jpeg`, scale with `fast_image_resize` (SIMD)
+to 72 px, and send back RGBA; the UI uploads at most 6 per frame. The queue serves
+the newest request first and drops, before they cost anything, jobs for rows that
+are no longer near the screen. The source files are 64 distinct JPEGs written to
+the temp directory at the sizes the app asks the CDN for, and rows map onto them
+by modulo, so the OS file cache is warm: this is the cost of decoding and scaling,
+not of the network.
+
+| Source | Decode + scale per cover (warm) | Memory idle (ws) | 160 scroll steps | Frames over 16 ms |
+|---|---|---|---|---|
+| 64 px | 0.36 ms | 78 MB | CPU 560–660 ms | 1 (the first) |
+| 300 px | 0.9–1.0 ms | 89 MB | CPU 560–690 ms | 1–2 |
+
+The first run after a build decodes at 4–5 ms because the files were just written
+and the CPU was cold. A 5 000-song list asks for about 80 covers per screenful of
+scrolling, so a full pass costs well under a second of one core. The UI thread
+never waits on a decode; the frame times with real images match the ones without.
+This is also the argument for asking the CDN for 64 px rows: the 300 px source
+costs 2.5x the decode and 1.3x more resident memory for pixels that are drawn at 36.

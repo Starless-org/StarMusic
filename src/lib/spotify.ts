@@ -226,13 +226,28 @@ export function formatDuration(ms: number | null): string {
  */
 export function formatAddedAt(ms: number | null, lang: string): string | null {
   if (ms === null || !Number.isFinite(ms) || ms <= 0) return null;
-  try {
-    return new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(new Date(ms));
-  } catch {
-    // A locale this build does not carry falls back to the default one rather
-    // than taking the column down.
-    return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(ms));
+  return addedAtFormat(lang).format(new Date(ms));
+}
+
+/**
+ * One formatter per language, kept. Building an `Intl.DateTimeFormat` costs far more
+ * than using it, and it was built once per row on every render of a list: on a weak
+ * PC, a good part of what scrolling cost.
+ */
+const addedAtFormats = new Map<string, Intl.DateTimeFormat>();
+function addedAtFormat(lang: string): Intl.DateTimeFormat {
+  let format = addedAtFormats.get(lang);
+  if (!format) {
+    try {
+      format = new Intl.DateTimeFormat(lang, { dateStyle: "medium" });
+    } catch {
+      // A locale this build does not carry falls back to the default one rather
+      // than taking the column down.
+      format = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+    }
+    addedAtFormats.set(lang, format);
   }
+  return format;
 }
 
 /**

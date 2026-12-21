@@ -46,6 +46,12 @@ and Star Music adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed / Corregido
 
+- **Desplazarse por una playlist larga ya no redibuja cada fila, y cruzar el borde de arriba tampoco redibuja la app.** En un equipo modesto el trabajo de JavaScript al desplazarse bajó unas catorce veces, y al saltar lejos aparecen primero las canciones a la vista, con el resto marcado como filas en vez de un hueco vacío. / **Scrolling a long playlist no longer redraws every row, and crossing its top edge no longer redraws the app.** On a modest computer the JavaScript work of scrolling dropped about fourteen-fold, and after a long jump the songs in view arrive first, with the rest ruled as rows instead of an empty gap.
+
+- **Mover la opacidad de las superficies cuesta mucho menos en equipos modestos.** Donde aplicar la opacidad es lento, la ventana se actualiza cuando la mano se detiene. / **Moving the surface opacity costs far less on modest computers.** Where applying the opacity is slow, the window updates when your hand rests.
+
+- **La app responde mejor mientras suena música, sobre todo en equipos modestos.** Cada medio segundo se redibujaba entera sólo para mover la barra de progreso. / **The app responds better while music plays, above all on modest computers.** It redrew itself whole twice a second just to move the progress bar.
+
 - **Ajustes → Personalización → Apariencia quedó ordenado.** Ya no hay un hueco bajo "Tema", las muestras de color van debajo de su descripción y las portadas de Me gusta caben en una sola fila. / **Settings → Customisation → Appearance is tidy again.** The gap under "Theme" is gone, the colour swatches sit under their description and the Liked Songs covers fit in one row.
 
 - **La lista ya no se corta en seco bajo la barra de arriba.** Con el vidrio por encima del mínimo, al desplazarte las canciones se desvanecen arriba igual que abajo. / **The list no longer ends in a hard cut under the top bar.** With the glass above its minimum, scrolled songs now fade out at the top as they do at the bottom.

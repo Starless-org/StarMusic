@@ -1,8 +1,9 @@
 import { ArrowLeftRight, Maximize2, Minimize2 } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import type { StringKey } from "../lib/i18n";
 import { SPRING } from "../lib/motion";
+import { usePlaybackPosition } from "../lib/playbackPosition";
 import { formatDuration, type Lyrics, seekPlayback } from "../lib/spotify";
 import { isMobile } from "../lib/version";
 
@@ -598,4 +599,9 @@ export function LyricsPanel({
       </div>
     </motion.section>
   );
+}
+
+/** The lyrics, following the song on their own: see `playbackPosition`. */
+export function FollowingLyrics(props: Omit<ComponentProps<typeof LyricsPanel>, "positionMs">) {
+  return <LyricsPanel {...props} positionMs={usePlaybackPosition()} />;
 }

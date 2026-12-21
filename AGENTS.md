@@ -1219,7 +1219,10 @@ en ningún proto ni en ninguna issue:
   de scroll (`flushSync`): diferido al cuadro siguiente, un scroll rápido le
   ganaba y la lista se veía llenarse de a poco. **Si animas algo, que sea un
   transform; si agregas una lista que puede ser larga, pásala por
-  `useRowWindow`.**
+  `useRowWindow`** y pon la fila en un componente `memo` (`PlaylistRow`): sin él cada
+  corrimiento de la ventana redibuja las noventa filas para agregar tres. Lo que la
+  ventana no debe tocar —el borde de arriba y de abajo— vive fuera del estado de
+  `App` (`scrollEdges`), y la posición también (`playbackPosition`).
 - **Un permiso se comprueba donde sale el byte, no donde se dibuja el
   interruptor.** El interruptor de Ajustes es la idea que el webview tiene del
   permiso, y el webview puede ir atrasado: un evento perdido, una cuenta que

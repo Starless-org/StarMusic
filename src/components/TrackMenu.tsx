@@ -100,6 +100,8 @@ export function TrackMenu({
   const anchor = useRef<HTMLButtonElement>(null);
   const pickerAnchor = useRef<HTMLButtonElement>(null);
   const closeTimer = useRef<number | null>(null);
+  const used = useRef(false);
+  if (open) used.current = true;
 
   useMenuAt(anchor, (at) => {
     setPoint(at);
@@ -185,173 +187,184 @@ export function TrackMenu({
         <MoreHorizontal className="size-4" strokeWidth={2} />
       </button>
 
-      <MenuPanel
-        open={open}
-        onClose={close}
-        anchor={anchor}
-        point={point}
-        label={t.trackMenu}
-        width={236}
-        header={
-          <div className="flex items-center gap-3">
-            <span className="size-11 shrink-0 overflow-hidden rounded-[8px] bg-white/8">
-              {cover && <img src={cover.url} alt="" className="size-full object-cover" />}
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-[14.5px] font-semibold">{track.name}</p>
-              <p className="truncate text-[12.5px] text-ink-muted">
-                {track.artists.map((a) => a.name).join(", ")}
-              </p>
+      {/*
+        **The panel does not exist until the menu has been opened once.** Every row of
+        a long list carries one, and its header, its items and the playlist picker are
+        a tree of elements built on every render of the row —the biggest piece of
+        what mounting a row cost, measured—. After the first opening it stays, so the
+        way out keeps its animation.
+      */}
+      {used.current && (
+        <MenuPanel
+          open={open}
+          onClose={close}
+          anchor={anchor}
+          point={point}
+          label={t.trackMenu}
+          width={236}
+          header={
+            <div className="flex items-center gap-3">
+              <span className="size-11 shrink-0 overflow-hidden rounded-[8px] bg-white/8">
+                {cover && <img src={cover.url} alt="" className="size-full object-cover" />}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[14.5px] font-semibold">{track.name}</p>
+                <p className="truncate text-[12.5px] text-ink-muted">
+                  {track.artists.map((a) => a.name).join(", ")}
+                </p>
+              </div>
             </div>
-          </div>
-        }
-      >
-        {/*
-            On the phone "Add to playlist" has no side to open on: the sheet is
-            the whole width. The picker takes the sheet's rows instead, with a
-            way back at its top.
-        */}
-        {MOBILE && pickerOpen ? (
-          <>
-            <MenuItem
-              label={t.back}
-              icon={<ChevronLeft className="size-4" strokeWidth={2} />}
-              onSelect={() => setPickerOpen(false)}
-            />
-            <PlaylistPicker
-              t={t}
-              track={track}
-              onDone={close}
-              onNewPlaylist={(picked) => {
-                close();
-                onNewPlaylist(picked);
-              }}
-            />
-          </>
-        ) : (
-          <>
-            {artist && onOpenArtist && (
+          }
+        >
+          {/*
+              On the phone "Add to playlist" has no side to open on: the sheet is
+              the whole width. The picker takes the sheet's rows instead, with a
+              way back at its top.
+          */}
+          {MOBILE && pickerOpen ? (
+            <>
               <MenuItem
-                label={t.goToArtist.replace("{name}", artist.name)}
-                icon={<User className="size-4" strokeWidth={2} />}
-                onSelect={() => {
+                label={t.back}
+                icon={<ChevronLeft className="size-4" strokeWidth={2} />}
+                onSelect={() => setPickerOpen(false)}
+              />
+              <PlaylistPicker
+                t={t}
+                track={track}
+                onDone={close}
+                onNewPlaylist={(picked) => {
                   close();
-                  onOpenArtist(artist);
+                  onNewPlaylist(picked);
                 }}
               />
-            )}
-
-            {album && onOpenAlbum && (
-              <MenuItem
-                label={t.goToAlbum.replace("{name}", album.name)}
-                icon={<Disc3 className="size-4" strokeWidth={2} />}
-                onSelect={() => {
-                  close();
-                  onOpenAlbum(album);
-                }}
-              />
-            )}
-
-            <MenuItem
-              label={t.addToQueue}
-              icon={<ListPlus className="size-4" strokeWidth={2} />}
-              onSelect={() => {
-                close();
-                onAddToQueue(track);
-              }}
-            />
-
-            {/*
-            The jam, when there is one to join.
-
-            **The song goes into the jam's queue, not into this app's.** That is
-            the whole point of the row: the other side hears it.
-        */}
-            {onAddToJam && (
-              <MenuItem
-                label={t.addToJam}
-                icon={<Users className="size-4" strokeWidth={2} />}
-                onSelect={() => {
-                  close();
-                  onAddToJam(track);
-                }}
-              />
-            )}
-
-            {/*
-          The one row that opens another menu.
-
-          **The submenu is a second portal and it is measured against this
-          row.** The row is its anchor, so the submenu opens next to the thing
-          that was clicked instead of in the middle of the screen, and the press
-          inside the submenu does not close the menu that opened it: the
-          outside-press check reads the path of the event, and the submenu is
-          in it.
-
-          **It opens on the way in, not on the click.** The row is the only one
-          in the menu that changes shape under the pointer, and the chevron is
-          what says so. The click still opens it, because the keyboard has no
-          hover and a row that only answered the mouse would be a row the
-          keyboard could not reach.
-        */}
-            <MenuItem
-              ref={pickerAnchor}
-              label={t.addToPlaylist}
-              icon={<ListMusic className="size-4" strokeWidth={2} />}
-              trailing={<ChevronRight className="size-4 shrink-0 text-ink-faint" strokeWidth={2} />}
-              onHover={MOBILE ? undefined : openPicker}
-              onUnhover={MOBILE ? undefined : closePickerSoon}
-              onSelect={openPicker}
-            />
-
-            {pickerOpen && !MOBILE && (
-              <MenuPanel
-                open
-                onClose={() => setPickerOpen(false)}
-                anchor={pickerAnchor}
-                label={t.addToPlaylist}
-                width={264}
-                placement="right"
-                onHover={cancelClose}
-                onUnhover={closePickerSoon}
-              >
-                <PlaylistPicker
-                  t={t}
-                  track={track}
-                  onDone={close}
-                  onNewPlaylist={(picked) => {
-                    // The whole menu goes, not only the submenu: the dialog is a
-                    // surface of its own and a menu left open over it would cover
-                    // it — the menu is the higher layer.
+            </>
+          ) : (
+            <>
+              {artist && onOpenArtist && (
+                <MenuItem
+                  label={t.goToArtist.replace("{name}", artist.name)}
+                  icon={<User className="size-4" strokeWidth={2} />}
+                  onSelect={() => {
                     close();
-                    onNewPlaylist(picked);
+                    onOpenArtist(artist);
                   }}
                 />
-              </MenuPanel>
-            )}
+              )}
 
-            {/*
-          The one item that points outside the app, and it is a link the user
-          asked for rather than Star Music naming itself after anybody: PRODUCT.md
-          forbids the Spotify name in *branding*, and a string this user copied
-          on purpose is neither the app's name nor a claim of affiliation. It is
-          the same link every client offers, and refusing to be able to share a
-          song is a real gap.
-        */}
-            <MenuItem
-              label={copied === "failed" ? t.copyFailed : t.copyLink}
-              icon={
-                copied === "done" ? (
-                  <Check className="size-4 text-accent-ink" strokeWidth={2.5} />
-                ) : (
-                  <Link2 className="size-4" strokeWidth={2} />
-                )
-              }
-              onSelect={() => void onCopy()}
-            />
-          </>
-        )}
-      </MenuPanel>
+              {album && onOpenAlbum && (
+                <MenuItem
+                  label={t.goToAlbum.replace("{name}", album.name)}
+                  icon={<Disc3 className="size-4" strokeWidth={2} />}
+                  onSelect={() => {
+                    close();
+                    onOpenAlbum(album);
+                  }}
+                />
+              )}
+
+              <MenuItem
+                label={t.addToQueue}
+                icon={<ListPlus className="size-4" strokeWidth={2} />}
+                onSelect={() => {
+                  close();
+                  onAddToQueue(track);
+                }}
+              />
+
+              {/*
+              The jam, when there is one to join.
+
+              **The song goes into the jam's queue, not into this app's.** That is
+              the whole point of the row: the other side hears it.
+          */}
+              {onAddToJam && (
+                <MenuItem
+                  label={t.addToJam}
+                  icon={<Users className="size-4" strokeWidth={2} />}
+                  onSelect={() => {
+                    close();
+                    onAddToJam(track);
+                  }}
+                />
+              )}
+
+              {/*
+            The one row that opens another menu.
+
+            **The submenu is a second portal and it is measured against this
+            row.** The row is its anchor, so the submenu opens next to the thing
+            that was clicked instead of in the middle of the screen, and the press
+            inside the submenu does not close the menu that opened it: the
+            outside-press check reads the path of the event, and the submenu is
+            in it.
+
+            **It opens on the way in, not on the click.** The row is the only one
+            in the menu that changes shape under the pointer, and the chevron is
+            what says so. The click still opens it, because the keyboard has no
+            hover and a row that only answered the mouse would be a row the
+            keyboard could not reach.
+          */}
+              <MenuItem
+                ref={pickerAnchor}
+                label={t.addToPlaylist}
+                icon={<ListMusic className="size-4" strokeWidth={2} />}
+                trailing={
+                  <ChevronRight className="size-4 shrink-0 text-ink-faint" strokeWidth={2} />
+                }
+                onHover={MOBILE ? undefined : openPicker}
+                onUnhover={MOBILE ? undefined : closePickerSoon}
+                onSelect={openPicker}
+              />
+
+              {pickerOpen && !MOBILE && (
+                <MenuPanel
+                  open
+                  onClose={() => setPickerOpen(false)}
+                  anchor={pickerAnchor}
+                  label={t.addToPlaylist}
+                  width={264}
+                  placement="right"
+                  onHover={cancelClose}
+                  onUnhover={closePickerSoon}
+                >
+                  <PlaylistPicker
+                    t={t}
+                    track={track}
+                    onDone={close}
+                    onNewPlaylist={(picked) => {
+                      // The whole menu goes, not only the submenu: the dialog is a
+                      // surface of its own and a menu left open over it would cover
+                      // it — the menu is the higher layer.
+                      close();
+                      onNewPlaylist(picked);
+                    }}
+                  />
+                </MenuPanel>
+              )}
+
+              {/*
+            The one item that points outside the app, and it is a link the user
+            asked for rather than Star Music naming itself after anybody: PRODUCT.md
+            forbids the Spotify name in *branding*, and a string this user copied
+            on purpose is neither the app's name nor a claim of affiliation. It is
+            the same link every client offers, and refusing to be able to share a
+            song is a real gap.
+          */}
+              <MenuItem
+                label={copied === "failed" ? t.copyFailed : t.copyLink}
+                icon={
+                  copied === "done" ? (
+                    <Check className="size-4 text-accent-ink" strokeWidth={2.5} />
+                  ) : (
+                    <Link2 className="size-4" strokeWidth={2} />
+                  )
+                }
+                onSelect={() => void onCopy()}
+              />
+            </>
+          )}
+        </MenuPanel>
+      )}
     </>
   );
 }

@@ -175,9 +175,17 @@ librespot-core = { path = "vendor/librespot-core" }
 [profile.dev]
 debug = "line-tables-only"
 
-# The dependencies, the vendored librespot included, are not stepped through.
+# The dependencies, the vendored librespot included, are not stepped through,
+# and they are optimised. At opt-level 0 the decoder, the resampler, the
+# equaliser and librespot's crypto run several times slower than in a release,
+# so `bun run app` stutters on a modest PC for reasons the release does not
+# have, and the developer panel's weak-PC profiles measure the build instead of
+# the app. Only this crate stays at opt-level 0, so its own rebuilds stay
+# incremental and fast. The first build after this change recompiles every
+# dependency once.
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

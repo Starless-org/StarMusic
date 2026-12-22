@@ -17,7 +17,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # `star-core` lives outside this folder (`crates/`). `vendor/` is excluded so the
 # vendored librespot stays a dependency and not a member.
 [workspace]
-members = ["../crates/star-core"]
+members = ["../crates/star-app", "../crates/star-core", "../crates/star-ui"]
 exclude = ["vendor"]
 
 [build-dependencies]

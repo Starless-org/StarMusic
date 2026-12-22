@@ -1,0 +1,24 @@
+[package]
+name = "star-app"
+version = "0.0.0"
+publish = false
+edition = "2024"
+workspace = "../../src-tauri"
+
+# The native app, a development build next to the Tauri one
+# (`docs/plans/native-ui.md`). `cargo run -p star-app` from `src-tauri`.
+[[bin]]
+name = "star-native"
+path = "src/main.rs"
+
+[dependencies]
+star-core = { path = "../star-core" }
+star-ui = { path = "../star-ui" }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
+serde = "1"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+sys-locale = "0.3"
+log = "0.4"
+# The TLS, as `src-tauri` chooses it on the desktop.
+librespot-core = { version = "0.8", default-features = false, features = ["native-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["default-tls"] }

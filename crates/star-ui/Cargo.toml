@@ -1,0 +1,14 @@
+[package]
+name = "star-ui"
+version = "0.0.0"
+publish = false
+edition = "2024"
+workspace = "../../src-tauri"
+
+# The look of the native app: theme, fonts, glass and the image pipeline. It knows
+# nothing about Spotify; `star-app` puts it on top of `star-core`.
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
+zune-jpeg = "0.5"
+fast_image_resize = "6"
+reqwest = { version = "0.12", default-features = false, features = ["blocking"] }

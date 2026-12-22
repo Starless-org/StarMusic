@@ -90,6 +90,9 @@ crates/star-core/src/     lo que no tiene interfaz: ni Tauri ni webview. Lo usa 
   keycheck.rs             si Spotify le niega las claves de audio a la cuenta, preguntado al entrar
   soloist.rs              Spotify Soloist para esas cuentas: descarga, clave, proceso y WebSocket
   host.rs                 lo que el núcleo le pide a quien dibuja (eventos y estado)
+crates/star-ui/           el aspecto de la app nativa: tema, fuentes, vidrio, portadas y sus textos
+crates/star-app/          la app nativa (`star-native`), build de desarrollo al lado de la de Tauri:
+                          `cargo run -p star-app` desde `src-tauri`, con la otra cerrada
 src-tauri/src/
   lib.rs                  comandos Tauri, el registro, el ciclo de vida
   host.rs                 el `Host` del núcleo, contestado con Tauri: eventos y estado
@@ -178,7 +181,8 @@ en ningún proto ni en ninguna issue:
    para decir a dónde va un dato (en el diálogo de permiso) no es marca.
 4. **Premium o nada.** Es una restricción de librespot, no una decisión.
 5. **Todo texto pasa por `lib/i18n.ts`**, en los dos idiomas a la vez, escritos
-   para que ambos lean natural y no como traducción.
+   para que ambos lean natural y no como traducción. En la app nativa el lugar
+   es `crates/star-ui/src/text.rs`, con la misma regla.
 6. **La versión vive en cuatro manifiestos y la mueve
    [star](https://github.com/Starless-org/Star).** `package.json`,
    `src-tauri/tauri.conf.json`, `Cargo.toml` y `Cargo.lock` dicen lo mismo;

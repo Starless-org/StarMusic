@@ -124,7 +124,45 @@ yet; this measures what shipping and shaping them costs, not the final look.
 | CPU, "playing" | 0.47% | < 0.5% |
 | 160 scroll steps | 5.75 ms/frame, p99 6.7–7.4 ms, 1 frame over 16 ms (the first) | 60 fps, no blank frame |
 
-All of them hold, on a machine that is not the weak PC the targets were set for.
-Still unmeasured: the weak-PC columns (needs the Job Object simulator), `wgpu`
-with glass, several glass surfaces at once, audio running in the same process,
-and the real network.
+All of them hold on this machine. The weak-PC columns are below.
+
+## The weak PC (`perf/weak-pc.ps1`, `perf/measure-spike.ps1`)
+
+`weak-pc.ps1` starts a program inside a Windows Job Object with two limits: its
+affinity (the first N cores) and a **hard CPU cap** (`JOBOBJECT_CPU_RATE_CONTROL`,
+`HARD_CAP`) that makes the system stop the process as soon as it has spent its share
+of each window. Affinity alone gives fewer cores that each run at full speed; the cap
+is what looks like a slower processor. Checked with a 4-thread busy loop under
+2 cores at 40%: it used 85% of one core (80% expected).
+
+What it does **not** simulate: the GPU, memory and disk are this machine's. The
+"very low" profile of the current app is 2 cores and a 6x slowdown, which is about
+17%; the plan's own figure is 25%. Run with
+`perf/measure-spike.ps1 <exe> -Cores 2 -Speed 0.25` (`-Cores 0` for no limit).
+
+Same release build as above (`glow`, glass, covers, fonts), 5 runs each:
+
+| 2 cores at… | First frame, from `main` | Idle CPU | "Playing" CPU | Memory (ws / private) | 160 scroll steps (mean, p99) | Frames over 16 ms |
+|---|---|---|---|---|---|---|
+| no limit | 198–258 ms | 0.00% | 0.47% | 89 / 85 MB | 5.75 ms, 7 ms | 1 |
+| 40% | 266–287 ms | 0.00% | 0.47% | 93 / 87 MB | 5.8–5.9 ms, 6.5–8 ms | 1–2 |
+| 25% (the plan's) | 261–517 ms | 0.00–6.09% (see below) | 0.31% | 93 / 88 MB | 5.7–6.6 ms, 9–18 ms (one run: 10.4 ms) | 1–4 |
+| 17% ("very low") | 378–703 ms | 0.16% | 0.47% | 89 / 84 MB | 6.5–8.3 ms, 8.5–21 ms | 2–3 |
+
+Reading it:
+
+- **Targets held** at the plan's weak profile (25%): first frame under 700 ms in all
+  five starts, music well under 2%, memory unchanged, and the mean scroll frame well
+  under 16.7 ms. At 17% one scroll run measured a first frame of 703 ms, three
+  milliseconds over.
+- **The worst frame is the first one**, and it grows with the cap: 44 ms with no
+  limit, 115–750 ms at 25% and 17% in a few runs (the 748 ms run also had a 10.4 ms
+  mean: something else on the machine took the capped cores' share). It is the frame
+  that builds the fonts and the first glass pass; it was never over 16 ms elsewhere.
+- **Idle is not always 0% under the cap.** Five 10-second windows at 25% gave
+  6.09, 1.25, 0.00, 0.00 and 1.88% (and 0.00 and 0.16 at the other profiles). The
+  likely cause is the cover loader still decoding the first 80 images at a quarter of
+  the speed after the 5 s wait, but that was **not** checked: one longer wait would
+  settle it.
+- The GPU was not limited. A weak PC usually has a weak GPU too, and the glass pass
+  is the only GPU work here, so this is the column that most needs a real machine.

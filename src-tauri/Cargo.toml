@@ -14,10 +14,18 @@ edition = "2024"
 name = "star_music_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+# `star-core` lives outside this folder (`crates/`). `vendor/` is excluded so the
+# vendored librespot stays a dependency and not a member.
+[workspace]
+members = ["../crates/star-core"]
+exclude = ["vendor"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Everything that has no interface, shared with the native app to come.
+star-core = { path = "../crates/star-core" }
 # `tray-icon` for the icon in the notification area (`tray.rs`).
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
@@ -55,20 +63,6 @@ protobuf = "3"
 # librespot, así que nombrarla no cuesta compilación.
 futures-util = "0.3"
 
-# La voz del DJ: el audio llega del servicio de Spotify y hay que decodificarlo
-# a PCM antes de que pueda entrar al mismo stream que la música.
-#
-# Las tres ya están en el árbol por librespot —`rodio` y `cpal` por el backend
-# de audio, `symphonia` por los archivos locales—, así que nombrarlas acá no
-# cuesta ni un segundo de compilación: sólo deja de ser un accidente del
-# backend lo que la voz usa para sonar.
-rodio = "0.21"
-cpal = "0.16"
-symphonia = { version = "0.5", features = ["mp3"] }
-
-# Where the librespot credential cache lives. Resolved once, at startup.
-dirs = "7"
-
 # The one place Star Music talks to an HTTP API: opening a GitHub issue, and only
 # when the person holding the app pressed the button. Blocking client, because
 # every caller is already inside `spawn_blocking` — a blocking client cannot be
@@ -85,10 +79,6 @@ tungstenite = { version = "0.28", default-features = false, features = ["handsha
 # so naming it directly costs no extra build time.
 regex = "1"
 
-# librespot logs through the `log` crate. Without a logger installed, every
-# reason it has for refusing a track is silently discarded — which is exactly
-# what happened the first time a track came back `unavailable`.
-env_logger = "0.11"
 log = "0.4"
 
 # The media keys and Windows' "now playing" card (`media_keys.rs`). The same

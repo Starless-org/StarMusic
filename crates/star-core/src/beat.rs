@@ -18,7 +18,6 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
 use librespot_playback::{NUM_CHANNELS, SAMPLE_RATE};
-use tauri::{AppHandle, Emitter};
 
 /// Muestras por segundo tal como llegan: intercaladas, izquierda y derecha.
 const RATE: f32 = (SAMPLE_RATE * NUM_CHANNELS as u32) as f32;
@@ -37,7 +36,7 @@ const AVERAGE_S: f32 = 1.5;
 /// sería 88 200 escrituras por segundo para un lector que mira treinta.
 const PUBLISH_EVERY: u32 = 512;
 
-/// Cada cuánto el webview recibe el pulso.
+/// Cada cuánto se avisa el pulso.
 const EMIT_INTERVAL: Duration = Duration::from_millis(33);
 
 /// El último pulso, en bits de `f32`.
@@ -104,12 +103,11 @@ pub fn feed(sample: f32) {
     });
 }
 
-/// Arrancar el hilo que avisa el pulso al webview. Una vez por proceso: el
+/// Arrancar el hilo que avisa el pulso. Una vez por proceso: el
 /// player se vuelve a crear en cada recuperación, y el hilo no tiene por qué.
-pub fn start(app: &AppHandle) {
+pub fn start(on_pulse: impl Fn(f32) + Send + 'static) {
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {
-        let app = app.clone();
         std::thread::spawn(move || {
             let mut last_ticks = 0;
             let mut quiet = true;
@@ -119,17 +117,14 @@ pub fn start(app: &AppHandle) {
                 if ticks == last_ticks {
                     // Pausa, fin de la cola o DJ hablando: un cero, y silencio.
                     if !quiet {
-                        let _ = app.emit("player://beat", 0.0f32);
+                        on_pulse(0.0);
                         quiet = true;
                     }
                     continue;
                 }
                 last_ticks = ticks;
                 quiet = false;
-                let _ = app.emit(
-                    "player://beat",
-                    f32::from_bits(PULSE.load(Ordering::Relaxed)),
-                );
+                on_pulse(f32::from_bits(PULSE.load(Ordering::Relaxed)));
             }
         });
     });

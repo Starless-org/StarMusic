@@ -60,7 +60,7 @@
       "bun run lint",
       "bun run typecheck",
       "bun run test",
-      "cargo test --lib --manifest-path src-tauri/Cargo.toml"
+      "cargo test --lib --manifest-path src-tauri/Cargo.toml -p star-music -p star-core"
     ]
   }
 }

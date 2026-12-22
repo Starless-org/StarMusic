@@ -18,46 +18,40 @@ use std::path::PathBuf;
 /// misses one of them splits the app's files across two folders.
 pub const APP_DIR: &str = "Star Music";
 
-#[cfg(mobile)]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 use std::sync::OnceLock;
 
-#[cfg(mobile)]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 struct Roots {
     local: PathBuf,
     temp: PathBuf,
 }
 
-#[cfg(mobile)]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 static ROOTS: OnceLock<Roots> = OnceLock::new();
 
-/// Read the sandbox from the running app. Called first thing in `setup`:
-/// the log, the crash marker and the session restore all ask for a path.
-#[cfg(mobile)]
-pub fn init(app: &tauri::AppHandle) {
-    use tauri::Manager;
-    let path = app.path();
-    let (Ok(local), Ok(temp)) = (path.app_local_data_dir(), path.app_cache_dir()) else {
-        // Nothing to log into yet: the log is one of the things without a home.
-        return;
-    };
+/// Keep the sandbox the app found. Called first thing in `setup`: the log, the
+/// crash marker and the session restore all ask for a path.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn init(local: PathBuf, temp: PathBuf) {
     let _ = ROOTS.set(Roots { local, temp });
 }
 
 /// The base the credential directory hangs from. **Never the same folder as
 /// [`data_local_dir`]**: signing out removes the credential directory whole.
 pub fn data_dir() -> Option<PathBuf> {
-    #[cfg(desktop)]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     return dirs::data_dir();
-    #[cfg(mobile)]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     return ROOTS.get().map(|roots| roots.local.join("credentials"));
 }
 
 /// The base for what belongs to the person at this machine: settings, the log,
 /// the history, the crash marker, the background.
 pub fn data_local_dir() -> Option<PathBuf> {
-    #[cfg(desktop)]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     return dirs::data_local_dir();
-    #[cfg(mobile)]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     return ROOTS.get().map(|roots| roots.local.clone());
 }
 
@@ -67,9 +61,9 @@ pub fn data_local_dir() -> Option<PathBuf> {
 /// cannot write: every track failed to load and came back as unavailable —
 /// with a live session, so the app blamed the song.
 pub fn temp_dir() -> PathBuf {
-    #[cfg(desktop)]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     return std::env::temp_dir();
-    #[cfg(mobile)]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     return ROOTS
         .get()
         .map(|roots| roots.temp.clone())

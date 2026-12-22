@@ -9,7 +9,7 @@ anterior. Lo que sigue es el orden en el que corren bien: lo rápido primero.
 bun run lint        # Biome. 46 archivos.
 bun run typecheck   # tsc --noEmit
 bun run version     # los tres manifiestos tienen que coincidir
-cd src-tauri && cargo check && cargo test --lib
+cd src-tauri && cargo check && cargo test --lib -p star-music -p star-core
 ```
 
 Y si tocaste UI: **`bun run app`**, capturas antes y después. El diseño se juzca a

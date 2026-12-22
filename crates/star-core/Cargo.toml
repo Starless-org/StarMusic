@@ -1,0 +1,29 @@
+[package]
+name = "star-core"
+# Never published and never shown: the app's version lives in its own manifests.
+version = "0.0.0"
+publish = false
+edition = "2024"
+# The workspace root is the app, which keeps `Cargo.lock`, `target/`, the
+# profiles and the `[patch]` of librespot where they already were.
+workspace = "../../src-tauri"
+
+# Same versions as `src-tauri/Cargo.toml`, which explains each of them. The TLS
+# of librespot is chosen there, per platform.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+librespot-playback = { version = "0.8", default-features = false, features = [
+    "rodio-backend",
+] }
+# The DJ's voice decodes on its own (`voice.rs`). All three are already in the
+# tree through librespot, so naming them costs no build time.
+rodio = "0.21"
+cpal = "0.16"
+symphonia = { version = "0.5", features = ["mp3"] }
+# Where the librespot credential cache lives.
+dirs = "7"
+# librespot logs through `log`. Without a logger installed, every reason it has
+# for refusing a track is silently discarded (`logging.rs`).
+env_logger = "0.11"
+log = "0.4"

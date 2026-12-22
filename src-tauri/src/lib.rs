@@ -12,31 +12,31 @@
 
 mod auth;
 mod background;
-mod beat;
-mod consent;
-mod crossfade;
-mod discord;
-mod equalizer;
+use star_core::beat;
+use star_core::consent;
+use star_core::crossfade;
+use star_core::discord;
+use star_core::equalizer;
 // Amigos: sólo en builds de desarrollo hasta la fase 7 (`docs/plans/friends.md`).
 #[cfg(all(debug_assertions, desktop))]
 mod friends;
-mod history;
+use star_core::history;
 mod keycheck;
 mod keyprobe;
-mod home_layout;
-mod library_organisation;
+use star_core::home_layout;
+use star_core::library_organisation;
 // Named `selftest`, never `diagnostic`: the `diagnostic` crate provides the
 // `#[diagnostic::on_unimplemented]` attribute that `#[tauri::command]` expands
 // to, and a local module of the same name shadows it at the crate root — which
 // breaks every command in this file with an error that points nowhere useful.
-mod logging;
+use star_core::logging;
 mod media_keys;
-mod models;
-mod paths;
+use star_core::models;
+use star_core::paths;
 mod playback;
 mod report;
 mod selftest;
-mod settings;
+use star_core::settings;
 mod soloist;
 mod spclient;
 mod startup;
@@ -66,7 +66,7 @@ mod tray {
 
     pub fn set_playing(_app: &AppHandle, _now: Option<NowPlaying>) {}
 }
-mod voice;
+use star_core::voice;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -2372,7 +2372,15 @@ pub fn run() {
             // Before the log and the crash marker: on a phone they have no
             // folder until the app says where its sandbox is. See `paths`.
             #[cfg(mobile)]
-            paths::init(app.handle());
+            {
+                use tauri::Manager;
+                let path = app.path();
+                // Without both there is nothing to log into yet: the log is one
+                // of the things without a home.
+                if let (Ok(local), Ok(temp)) = (path.app_local_data_dir(), path.app_cache_dir()) {
+                    paths::init(local, temp);
+                }
+            }
 
             // librespot narrates every refusal through `log`, and Star Music is a
             // windowed app with no console to narrate into. Both halves matter:

@@ -56,7 +56,7 @@ bun run test          # los tests de la app y del relay
 
 cd src-tauri
 cargo check           # el backend
-cargo test --lib      # sobre todo el limpiado del reporte de crash
+cargo test --lib -p star-music -p star-core  # sobre todo el limpiado del reporte de crash
 ```
 
 `cargo test` no es opcional de vez en cuando: los tests de `report.rs` son lo
@@ -233,7 +233,7 @@ después pregunta antes de mover el número:
 - `CHANGELOG.md` tiene notas, bajo `## [Sin publicar]` o `## [<versión>]`.
 
 Antes de preguntar corre la puerta de calidad (`"star": { "gate" }` en
-`package.json`: lint, typecheck, tests y `cargo test --lib`). La entrada de
+`package.json`: lint, typecheck, tests y `cargo test --lib -p star-music -p star-core`). La entrada de
 `src/lib/changelog.ts`, en los dos idiomas, se copia a mano en la rama
 `release/<versión>`: star no la conoce.
 
@@ -479,7 +479,7 @@ bun run test          # the app and relay tests
 
 cd src-tauri
 cargo check           # the backend
-cargo test --lib      # above all, the crash report scrubber
+cargo test --lib -p star-music -p star-core  # above all, the crash report scrubber
 ```
 
 `cargo test` is not optional now and then: the `report.rs` tests are the only
@@ -657,7 +657,7 @@ order, and then asks before it moves the number:
 - `CHANGELOG.md` has notes, under `## [Sin publicar]` or `## [<version>]`.
 
 It runs the quality gate (`"star": { "gate" }` in `package.json`: lint,
-typecheck, tests and `cargo test --lib`) before asking. The entry in
+typecheck, tests and `cargo test --lib -p star-music -p star-core`) before asking. The entry in
 `src/lib/changelog.ts`, in both languages, is copied by hand on the
 `release/<version>` branch: star does not know about it.
 

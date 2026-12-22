@@ -10,35 +10,39 @@
 // The desktop build keeps the warning, and that is the one that finds dead code.
 #![cfg_attr(mobile, allow(dead_code))]
 
-mod auth;
+use star_core::auth;
 mod background;
-mod beat;
-mod consent;
-mod crossfade;
-mod discord;
-mod equalizer;
+use star_core::consent;
+use star_core::crossfade;
+use star_core::discord;
+use star_core::equalizer;
 // Amigos: sólo en builds de desarrollo hasta la fase 7 (`docs/plans/friends.md`).
 #[cfg(all(debug_assertions, desktop))]
 mod friends;
-mod history;
-mod keycheck;
+use star_core::history;
+mod host;
+use host::host;
+use star_core::session::SessionState;
+use star_core::keycheck;
 mod keyprobe;
-mod home_layout;
-mod library_organisation;
+use star_core::home_layout;
+use star_core::library_organisation;
 // Named `selftest`, never `diagnostic`: the `diagnostic` crate provides the
 // `#[diagnostic::on_unimplemented]` attribute that `#[tauri::command]` expands
 // to, and a local module of the same name shadows it at the crate root — which
 // breaks every command in this file with an error that points nowhere useful.
-mod logging;
+use star_core::logging;
 mod media_keys;
-mod models;
-mod paths;
-mod playback;
-mod report;
+use star_core::models;
+use star_core::paths;
+use star_core::playback;
+use star_core::report;
 mod selftest;
-mod settings;
-mod soloist;
-mod spclient;
+use star_core::settings;
+use star_core::soloist;
+#[cfg(debug_assertions)]
+mod probes;
+use star_core::spclient;
 mod startup;
 #[cfg(desktop)]
 mod window_state;
@@ -66,7 +70,7 @@ mod tray {
 
     pub fn set_playing(_app: &AppHandle, _now: Option<NowPlaying>) {}
 }
-mod voice;
+use star_core::voice;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -84,15 +88,6 @@ use playback::{PlaybackState, PlaybackStatus};
 use models::{
     Account, DjMix, DjVoiceEvent, JamSession, Lyrics, Playlist, PlaylistDetails, Track,
 };
-
-/// The version a report carries, read from the compiled-in crate metadata.
-///
-/// `Cargo.toml` is one of the four manifests star keeps in step (`bun run version`),
-/// and CI fails the build if they drift, so this is the version that actually
-/// shipped — the same number `tauri.conf.json` compiled into the binary.
-pub fn version_line() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
-}
 
 // ---------------------------------------------------------------------------
 // Crash reporting
@@ -648,69 +643,6 @@ fn simulate_crash() -> Result<(), String> {
     }
 }
 
-/// The live streaming session, if any. `Mutex` because `Session` is not `Sync`.
-#[derive(Default)]
-pub struct SessionState(Mutex<Option<Session>>);
-
-/// How long a session may take to appear before the machine counts as signed out.
-///
-/// **The restore is a thread, and a thread takes a moment.** The session shows up
-/// in the slot as soon as the credentials are read from the cache, and the
-/// credentials are there —the machine signed in before. Three seconds is a
-/// hundred times what the read costs, and it is short enough that a signed-out
-/// machine answers at once instead of hanging.
-const SESSION_SLOT_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
-
-/// How long the handshake may take before the wait gives up.
-///
-/// **The handshake is the network talking to Spotify.** A good connection takes
-/// half a second; a bad one takes seconds. `auth::connect_now` waits twenty
-/// for the same handshake, so twenty is the number the app already believes.
-const SESSION_HANDSHAKE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
-
-impl SessionState {
-    /// The session, once it can actually carry a request.
-    ///
-    /// **A session that exists is not a session that works.** librespot fills the
-    /// username in as the last step of the handshake, and until then the spclient
-    /// answers "tried to acquire token without stored credentials" — a refusal
-    /// that says nothing about the call that asked for it. So the wait is for the
-    /// username and not for the slot.
-    ///
-    /// **The wait lives here and not in the frontend.** The commands used to fail
-    /// and the frontend retried them with a backoff: the first retry came four
-    /// seconds later, and the library — the first thing anybody looks at — took
-    /// five and a half seconds to appear. Waiting costs the milliseconds the
-    /// handshake takes and nothing else, and the failure never leaves the
-    /// backend at all.
-    ///
-    /// Blocking: it sleeps. Call it from a blocking thread.
-    pub fn ready(&self) -> Result<Session, String> {
-        let started = std::time::Instant::now();
-
-        // The session has to exist before it can be ready.
-        let session = loop {
-            if let Some(session) = self.0.lock().ok().and_then(|guard| guard.clone()) {
-                break session;
-            }
-            if started.elapsed() >= SESSION_SLOT_WAIT {
-                return Err("no_session".to_string());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(25));
-        };
-
-        // And then it has to be authenticated.
-        let deadline = std::time::Instant::now() + SESSION_HANDSHAKE_WAIT;
-        while session.username().is_empty() {
-            if std::time::Instant::now() >= deadline {
-                return Err("no_session".to_string());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(25));
-        }
-        Ok(session)
-    }
-}
-
 /// The session, once it can carry a request.
 ///
 /// **The handle is cloned because the wait happens on another thread.** A
@@ -905,7 +837,7 @@ async fn begin_login(
 
     // Same reasoning as the restore path: the device is opened while the handshake
     // completes, so the first song after signing in is not the thing that pays for it.
-    playback::warm_audio_device(&app, session.clone());
+    playback::warm_audio_device(&host(&app), session.clone());
 
     let username = session.username();
 
@@ -942,7 +874,7 @@ async fn begin_login(
     log::info!("login completo: session={}", status.signed_in);
     // The new account gets its own verdict: the one before was about somebody
     // else's keys.
-    keycheck::spawn(&app);
+    keycheck::spawn(&host(&app));
     Ok(status)
 }
 
@@ -967,9 +899,9 @@ fn sign_out(
     #[cfg(all(debug_assertions, desktop))]
     friends::live::stop();
     auth::forget_credentials()?;
-    keycheck::clear(&app);
+    keycheck::clear(&host(&app));
     // The key and the Connect pairing were the account's.
-    soloist::forget(&app);
+    soloist::forget(&host(&app));
 
     // Announce it. The webview used to find out by reloading the whole window, and
     // that reload is exactly what left stale library queries behind: it fired once
@@ -1332,7 +1264,7 @@ async fn dj_speak(
     // la sensación de que la app no lo escuchó. El silencio de un segundo
     // antes de la frase es la pausa del DJ, y es preferible a la canción
     // equivocada.
-    if let Err(error) = playback::stop(&app) {
+    if let Err(error) = playback::stop(&host(&app)) {
         log::warn!("dj: no se pudo cortar la música: {error}");
     }
 
@@ -1344,7 +1276,7 @@ async fn dj_speak(
         // primer click en el DJ de una app que nunca sonó nada sería mudo.
         // Abrir el dispositivo es lo que hace `ensure_player`, y lo hace en
         // este hilo porque tarda.
-        playback::ensure_player(&app, &session);
+        playback::ensure_player(&host(&app), &session);
 
         let spoken = (|| -> Result<bool, String> {
             // Si al usuario ya le alcanzó, ni se pide el audio: el hilo se va
@@ -1736,7 +1668,7 @@ async fn play_track(
     // **With Soloist playing, the song goes to Soloist** (`soloist.rs`): this
     // account's keys are refused, and librespot's player does not exist.
     if app.state::<soloist::SoloistState>().active() {
-        return soloist::play(&app, &track_id, position_ms.unwrap_or(0));
+        return soloist::play(&host(&app), &track_id, position_ms.unwrap_or(0));
     }
 
     // **The wait happens here and not on the main thread.** A click that arrives
@@ -1773,12 +1705,12 @@ async fn play_track(
             // person can make: the session goes back up and the track that was
             // asked for goes back on with it.
             log::warn!("[connection_lost] la sesión de reproducción ya no está; se reconstruye");
-            playback::reconnect_and_play(&app, &track_id, duration_ms.unwrap_or(0))?;
+            playback::reconnect_and_play(&host(&app), &track_id, duration_ms.unwrap_or(0))?;
             let _ = app.emit("player://status", state.status());
             return Ok(());
         }
 
-        playback::ensure_player(&app, &session);
+        playback::ensure_player(&host(&app), &session);
         playback::play(
             &state,
             &track_id,
@@ -1802,15 +1734,15 @@ async fn play_track(
 #[tauri::command]
 fn toggle_playback(app: tauri::AppHandle, state: State<PlaybackState>) -> Result<(), String> {
     if app.state::<soloist::SoloistState>().active() {
-        return soloist::toggle(&app);
+        return soloist::toggle(&host(&app));
     }
-    playback::toggle(&app, &state)
+    playback::toggle(&host(&app), &state)
 }
 
 #[tauri::command]
 fn seek_playback(app: AppHandle, state: State<PlaybackState>, position_ms: u32) -> Result<(), String> {
     if app.state::<soloist::SoloistState>().active() {
-        return soloist::seek(&app, position_ms);
+        return soloist::seek(&host(&app), position_ms);
     }
     playback::seek(&state, position_ms)
 }
@@ -1818,7 +1750,7 @@ fn seek_playback(app: AppHandle, state: State<PlaybackState>, position_ms: u32) 
 #[tauri::command]
 fn set_volume(app: AppHandle, state: State<PlaybackState>, volume: u16) {
     if app.state::<soloist::SoloistState>().active() {
-        soloist::set_volume(&app, volume);
+        soloist::set_volume(&host(&app), volume);
         return;
     }
     playback::set_volume(&state, volume);
@@ -1839,7 +1771,7 @@ fn soloist_status(state: State<soloist::SoloistState>) -> soloist::SoloistStatus
 #[tauri::command]
 async fn soloist_download(app: AppHandle) -> Result<soloist::SoloistStatus, String> {
     let owned = app.clone();
-    tauri::async_runtime::spawn_blocking(move || soloist::download(&owned))
+    tauri::async_runtime::spawn_blocking(move || soloist::download(&host(&owned)))
         .await
         .map_err(|_| "command_failed".to_string())??;
     Ok(app.state::<soloist::SoloistState>().status())
@@ -1850,7 +1782,7 @@ async fn soloist_download(app: AppHandle) -> Result<soloist::SoloistStatus, Stri
 #[tauri::command]
 async fn soloist_set_key(app: AppHandle, key: String) -> Result<soloist::SoloistStatus, String> {
     let owned = app.clone();
-    tauri::async_runtime::spawn_blocking(move || soloist::set_key(&owned, &key))
+    tauri::async_runtime::spawn_blocking(move || soloist::set_key(&host(&owned), &key))
         .await
         .map_err(|_| "command_failed".to_string())??;
     Ok(app.state::<soloist::SoloistState>().status())
@@ -1860,7 +1792,7 @@ async fn soloist_set_key(app: AppHandle, key: String) -> Result<soloist::Soloist
 #[tauri::command]
 async fn soloist_start(app: AppHandle) -> Result<soloist::SoloistStatus, String> {
     let owned = app.clone();
-    tauri::async_runtime::spawn_blocking(move || soloist::start(&owned))
+    tauri::async_runtime::spawn_blocking(move || soloist::start(&host(&owned)))
         .await
         .map_err(|_| "command_failed".to_string())??;
     Ok(app.state::<soloist::SoloistState>().status())
@@ -1869,7 +1801,7 @@ async fn soloist_start(app: AppHandle) -> Result<soloist::SoloistStatus, String>
 /// Stop Soloist and forget the key and the pairing. The binary stays.
 #[tauri::command]
 fn soloist_remove(app: AppHandle) -> soloist::SoloistStatus {
-    soloist::forget(&app);
+    soloist::forget(&host(&app));
     app.state::<soloist::SoloistState>().status()
 }
 
@@ -2315,6 +2247,11 @@ async fn reset_customisation() -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Cargo.toml is one of the four manifests star keeps in step, so this is the
+    // version that ships. Before anything that could write it down.
+    star_core::version::set(env!("CARGO_PKG_VERSION"));
+    star_core::runtime::set(tauri::async_runtime::handle().inner().clone());
+
     let context = tauri::generate_context!();
     // Before any window exists: the taskbar reads the id when the window is
     // created, and the media card reads it when the session opens.
@@ -2372,7 +2309,15 @@ pub fn run() {
             // Before the log and the crash marker: on a phone they have no
             // folder until the app says where its sandbox is. See `paths`.
             #[cfg(mobile)]
-            paths::init(app.handle());
+            {
+                use tauri::Manager;
+                let path = app.path();
+                // Without both there is nothing to log into yet: the log is one
+                // of the things without a home.
+                if let (Ok(local), Ok(temp)) = (path.app_local_data_dir(), path.app_cache_dir()) {
+                    paths::init(local, temp);
+                }
+            }
 
             // librespot narrates every refusal through `log`, and Star Music is a
             // windowed app with no console to narrate into. Both halves matter:
@@ -2411,7 +2356,7 @@ pub fn run() {
                     // account owns, so the only thing this costs is a handle — and
                     // what it buys is the first song not paying for the device on the
                     // critical path.
-                    playback::warm_audio_device(&restore, session.clone());
+                    playback::warm_audio_device(&host(&restore), session.clone());
                     if let Some(state) = restore.try_state::<SessionState>() {
                         if let Ok(mut guard) = state.0.lock() {
                             *guard = Some(session);
@@ -2419,7 +2364,7 @@ pub fn run() {
                     }
                     // Whether Spotify hands this account its audio keys, known
                     // before the first click (`keycheck.rs`).
-                    keycheck::spawn(&restore);
+                    keycheck::spawn(&host(&restore));
                 }
             });
 
@@ -2431,7 +2376,7 @@ pub fn run() {
             // music still moving? A player that is parked inside the audio
             // device is alive as far as `is_invalid` is concerned, and the
             // window looks perfect while the app is deaf.
-            playback::watch(handle.clone());
+            playback::watch(host(&handle));
 
             // The media keys answer from here on, whatever the window is doing.
             app.manage(media_keys::MediaKeys::start(handle.clone()));
@@ -2466,12 +2411,12 @@ pub fn run() {
                 let killer = handle.clone();
                 tauri::async_runtime::spawn_blocking(move || {
                     std::thread::sleep(std::time::Duration::from_secs(8));
-                    playback::kill_session(&killer);
+                    playback::kill_session(&host(&killer));
                     // **Y ahora lo mismo que hace un clic**, con la sesión
                     // muerta: hay que armar la sesión de nuevo y poner la
                     // pista. Si la música vuelve, la puerta se abre.
                     if let Err(error) =
-                        playback::reconnect_and_play(&killer, playback::PROBE_TRACK, 0)
+                        playback::reconnect_and_play(&host(&killer), playback::PROBE_TRACK, 0)
                     {
                         log::error!("[reconnect_failed] la reconexión a mano falló: {error}");
                     }
@@ -2485,60 +2430,60 @@ pub fn run() {
             // Before it because both wait for the same session and the self-test
             // takes the handle by value.
             #[cfg(debug_assertions)]
-            if spclient::requested() {
-                spclient::run_probe(handle.clone());
+            if probes::requested() {
+                probes::run_probe(handle.clone());
             }
             #[cfg(debug_assertions)]
-            if spclient::shapes_requested() {
-                spclient::run_shape_probe(handle.clone());
+            if probes::shapes_requested() {
+                probes::run_shape_probe(handle.clone());
             }
             #[cfg(debug_assertions)]
-            if spclient::pictures_requested() {
-                spclient::run_picture_probe(handle.clone());
+            if probes::pictures_requested() {
+                probes::run_picture_probe(handle.clone());
             }
             #[cfg(debug_assertions)]
-            if spclient::home_requested() {
-                spclient::run_home_probe(handle.clone());
+            if probes::home_requested() {
+                probes::run_home_probe(handle.clone());
             }
             #[cfg(debug_assertions)]
-            if spclient::create_requested() {
-                spclient::run_create_probe(handle.clone());
+            if probes::create_requested() {
+                probes::run_create_probe(handle.clone());
             }
             // La visibilidad de una playlist: pública o privada. La sonda
             // escribe, así que sólo toca la playlist que el ambiente nombra.
             #[cfg(debug_assertions)]
-            if spclient::private_requested() {
-                spclient::run_private_probe(handle.clone());
+            if probes::private_requested() {
+                probes::run_private_probe(handle.clone());
             }
             // La playlist que Spotify fabrica para la cuenta —DJ— es la única
             // que hace preguntas nuevas, y es la que todavía no está
             // resuelta.
             #[cfg(debug_assertions)]
-            if spclient::dj_requested() {
-                spclient::run_dj_probe(handle.clone());
+            if probes::dj_requested() {
+                probes::run_dj_probe(handle.clone());
             }
             // La voz del DJ, de punta a punta y sin que nadie haga clic.
             #[cfg(debug_assertions)]
-            if spclient::voice_requested() {
-                spclient::run_voice_probe(handle.clone());
+            if probes::voice_requested() {
+                probes::run_voice_probe(handle.clone());
             }
             // La radio: la misma puerta del DJ, sembrada con una canción. La
             // pregunta es si el servicio la acepta, y eso no se suppose.
             #[cfg(debug_assertions)]
-            if spclient::radio_requested() {
-                spclient::run_radio_probe(handle.clone());
+            if probes::radio_requested() {
+                probes::run_radio_probe(handle.clone());
             }
             // El jam: la sesión compartida. La puerta se encontró en el cliente
             // de escritorio; lo que falta es si una sesión de streaming la
             // puede usar.
             #[cfg(debug_assertions)]
-            if spclient::jam_requested() {
-                spclient::run_jam_probe(handle.clone());
+            if probes::jam_requested() {
+                probes::run_jam_probe(handle.clone());
             }
             // Fase 0 de Amigos: perfil, actividad y la prueba de cuenta.
             #[cfg(debug_assertions)]
-            if spclient::friends_requested() {
-                spclient::run_friends_probe(handle.clone());
+            if probes::friends_requested() {
+                probes::run_friends_probe(handle.clone());
             }
             // ¿Spotify niega la clave a la cuenta o al archivo? Ver `keyprobe`.
             #[cfg(debug_assertions)]
@@ -2675,7 +2620,7 @@ pub fn run() {
         }
         if matches!(event, tauri::RunEvent::Exit) {
             // Soloist is a process of ours: it does not outlive the app.
-            soloist::stop(_handle);
+            soloist::stop(&host(&_handle));
             report::mark_session_end();
         }
     });

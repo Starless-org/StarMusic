@@ -29,7 +29,7 @@ bun run target:size  # cuánto ocupa src-tauri/target; target:gc lo limpia
 
 cd src-tauri
 cargo check
-cargo test --lib     # sobre todo el limpiado del reporte de crash
+cargo test --lib -p star-music -p star-core  # sobre todo el limpiado del reporte de crash
 ```
 
 `bun run app:build` **falla a propósito** hasta que exista una `pubkey` de firma.
@@ -72,26 +72,32 @@ src/                      React 19 + Vite + TypeScript
   lib/spotify.ts          los hooks de React Query sobre los comandos de Rust
   lib/updater.ts          la comprobación de actualizaciones
   lib/changelog.ts        los changelogs que la app muestra en Diagnóstico
-src-tauri/src/
-  lib.rs                  comandos Tauri, el registro, el ciclo de vida
-  auth.rs                 OAuth y la sesión de librespot
-  spclient.rs             la biblioteca, leída por la sesión (ver Regla 7)
-  spclient/plays.rs       los eventos que hacen que una canción cuente en la cuenta
+crates/star-core/src/     lo que no tiene interfaz: ni Tauri ni webview. Lo usa la app de hoy
+                          y lo usará la nativa (docs/plans/native-ui.md)
   models.rs               las formas que el frontend ve
-  playback.rs             el player de librespot y el volumen
   equalizer.rs            EQ nativo y perfiles locales; filtra cada paquete al salir de la cola
+  crossfade.rs            la mezcla entre canciones, sobre la salida compartida
   voice.rs                la voz del DJ: el sink propio y el audio de la narración
-  media_keys.rs           las teclas multimedia y la tarjeta de medios de Windows
-  tray.rs                 el ícono de la bandeja y su menú
-  startup.rs              "Iniciar con Windows": el valor en la clave Run
-  report.rs               detección de crash, limpiado y envío
-  keycheck.rs             si Spotify le niega las claves de audio a la cuenta, preguntado al entrar
-  soloist.rs              Spotify Soloist para esas cuentas: descarga, clave, proceso y WebSocket
   settings.rs             lo que sobrevive a un reinicio
   logging.rs              el log local con rotación
   consent.rs              los permisos de cada integración: qué dejó salir la persona
-  friends/                Amigos: llave, prueba de cuenta, cliente del servicio y lo que se escucha, cifrado y en vivo; sólo en debug
   discord.rs              el estado de Discord, por el pipe local, sólo con permiso
+  auth.rs                 OAuth y la sesión de librespot
+  spclient.rs             la biblioteca, leída por la sesión (ver Regla 7)
+  spclient/plays.rs       los eventos que hacen que una canción cuente en la cuenta
+  playback.rs             el player de librespot y el volumen
+  report.rs               detección de crash, limpiado y envío
+  keycheck.rs             si Spotify le niega las claves de audio a la cuenta, preguntado al entrar
+  soloist.rs              Spotify Soloist para esas cuentas: descarga, clave, proceso y WebSocket
+  host.rs                 lo que el núcleo le pide a quien dibuja (eventos y estado)
+src-tauri/src/
+  lib.rs                  comandos Tauri, el registro, el ciclo de vida
+  host.rs                 el `Host` del núcleo, contestado con Tauri: eventos y estado
+  probes/                 las sondas que necesitan la app corriendo; sólo en debug
+  media_keys.rs           las teclas multimedia y la tarjeta de medios de Windows
+  tray.rs                 el ícono de la bandeja y su menú
+  startup.rs              "Iniciar con Windows": el valor en la clave Run
+  friends/                Amigos: llave, prueba de cuenta, cliente del servicio y lo que se escucha, cifrado y en vivo; sólo en debug
 relay/                    el Worker que recibe los reportes y crea los issues
 friends-service/          el Worker de Amigos, aparte de relay/ y sin desplegar
 landing-redirect/         el Worker que lleva la dirección vieja de la landing al sitio de Starless
@@ -1238,7 +1244,7 @@ en ningún proto ni en ninguna issue:
 ## Antes de abrir un PR
 
 `bun run lint`, `bun run typecheck`, `bun run version`, `cargo check` y
-`cargo test --lib`. Si tocas UI, antes y después en captura: el diseño se juzga a
+`cargo test --lib -p star-music -p star-core`. Si tocas UI, antes y después en captura: el diseño se juzga a
 ojo, no leyendo el diff.
 
 El detalle de cada puerta —qué atrapa y qué **no** atrapa— está en

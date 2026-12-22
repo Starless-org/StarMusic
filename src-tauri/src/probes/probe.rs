@@ -14,6 +14,7 @@
 //! `spclient.rs`, cerrado por `#[cfg(debug_assertions)]`: en release este archivo
 //! ni siquiera existe.
 
+use crate::host::host;
 use librespot_core::version::{SPOTIFY_MOBILE_VERSION, SPOTIFY_SEMANTIC_VERSION};
 use librespot_core::{Session, SpotifyId, SpotifyUri};
 use librespot_metadata::{Metadata, Track as MetaTrack};
@@ -31,7 +32,7 @@ use librespot_protocol::playlist4_external::{
 };
 use protobuf::{Enum, EnumOrUnknown, Message, MessageField};
 
-use super::{
+use star_core::spclient::{
     ROOTLIST_PAGE, account, call, delta, dj_mix, host_path, liked_tracks, now_millis, playlist_tracks,
     playlists, search_tracks, station_page,
 };
@@ -3153,9 +3154,9 @@ pub fn run_private_probe(app: tauri::AppHandle) {
         // escrito en ninguna parte.
         for shape in ["item", "index", "index+item"] {
             let change = visibility_change(
-                &super::rootlist_revision(&session).unwrap_or_default(),
+                &star_core::spclient::rootlist_revision(&session).unwrap_or_default(),
                 &account,
-                super::now_millis(),
+                star_core::spclient::now_millis(),
                 &uri,
                 match shape {
                     "item" => None,
@@ -3181,9 +3182,9 @@ pub fn run_private_probe(app: tauri::AppHandle) {
                 log::info!("SP_PRIVATE: la forma `{shape}` FUNCIONÓ");
                 // Se deja la cuenta como la encontró.
                 let restore = visibility_change(
-                    &super::rootlist_revision(&session).unwrap_or_default(),
+                    &star_core::spclient::rootlist_revision(&session).unwrap_or_default(),
                     &account,
-                    super::now_millis(),
+                    star_core::spclient::now_millis(),
                     &uri,
                     match shape {
                         "item" => None,
@@ -3221,7 +3222,7 @@ fn visibility_change(
 ) -> ListChanges {
     ListChanges {
         base_revision: Some(revision.to_vec()),
-        deltas: vec![super::delta(
+        deltas: vec![star_core::spclient::delta(
             vec![Op {
                 kind: Some(EnumOrUnknown::new(op::Kind::UPDATE_ITEM_ATTRIBUTES)),
                 update_item_attributes: MessageField::some(UpdateItemAttributes {
@@ -3383,7 +3384,7 @@ pub fn run_jam_probe(app: tauri::AppHandle) {
         // función de producción, que habla con el cliente de librespot. Las dos
         // tienen que funcionar, y la que no se puede ver desde el log es
         // justamente la segunda.
-        let app_session = super::jam_session(&session, true);
+        let app_session = star_core::spclient::jam_session(&session, true);
 
         // **La medición corta va primero y sola**: son tres pedidos, y con la
         // sonda completa el servicio corta la tanda con un `429` antes de
@@ -3679,7 +3680,7 @@ pub fn run_jam_probe(app: tauri::AppHandle) {
                 // lo que el test del decodificador lee, y si lo leyera
                 // estaría probando que el decodificador falla.
                 if let Some((status, bytes)) = answered {
-                    let is_queue = super::jamlist::tracks(&bytes).is_some();
+                    let is_queue = star_core::spclient::jamlist::tracks(&bytes).is_some();
                     let name = if is_queue {
                         format!("jam-list-{slug}.bin")
                     } else {
@@ -3767,7 +3768,7 @@ pub fn run_jam_probe(app: tauri::AppHandle) {
         // **Por la función de la app primero**: es la que aprieta el botón, y
         // cerrar dos veces la misma sesión no es una medición, es ruido.
         let closed_by_app = match &app_session {
-            Ok(found) => match super::jam_leave(&session, &found.session_id) {
+            Ok(found) => match star_core::spclient::jam_leave(&session, &found.session_id) {
                 Ok(()) => {
                     log::info!(
                         "SP_JAM: la función de la app cerró la sesión {}",
@@ -3910,17 +3911,17 @@ fn jam_probe_writes(session: &Session, session_id: &str, device: &str) {
         "leer la cola del jam",
         &reqwest::Method::POST,
         "/playlist/spotify.list.v1.ListReadService/GetLists",
-        Some(&super::jamlist::request(&uri)),
+        Some(&star_core::spclient::jamlist::request(&uri)),
         "application/x-protobuf",
     );
 
     let revision = listed
         .as_ref()
-        .and_then(|(_, bytes)| super::jamlist::revision(bytes))
+        .and_then(|(_, bytes)| star_core::spclient::jamlist::revision(bytes))
         .unwrap_or_default();
     let before = listed
         .as_ref()
-        .and_then(|(_, bytes)| super::jamlist::tracks(bytes))
+        .and_then(|(_, bytes)| star_core::spclient::jamlist::tracks(bytes))
         .map(|tracks| tracks.len())
         .unwrap_or_default();
 
@@ -3987,10 +3988,10 @@ fn jam_probe_writes(session: &Session, session_id: &str, device: &str) {
             "releer la cola del jam",
             &reqwest::Method::POST,
             "/playlist/spotify.list.v1.ListReadService/GetLists",
-            Some(&super::jamlist::request(&uri)),
+            Some(&star_core::spclient::jamlist::request(&uri)),
             "application/x-protobuf",
         )
-        .and_then(|(_, bytes)| super::jamlist::tracks(&bytes))
+        .and_then(|(_, bytes)| star_core::spclient::jamlist::tracks(&bytes))
         .map(|tracks| tracks.len())
         .unwrap_or_default();
 
@@ -4292,7 +4293,7 @@ fn jam_probe_queue_only(
         playing.as_ref().map(|c| c.len()).unwrap_or(0)
     );
 
-    match super::jam_add_to_queue(session, session_id, "3b5E38f6Dbx28IVof4oeAA") {
+    match star_core::spclient::jam_add_to_queue(session, session_id, "3b5E38f6Dbx28IVof4oeAA") {
         Ok(()) => log::info!(
             "SP_JAM: [comandos] la función de la app agregó la canción al jam y el servicio la aceptó"
         ),
@@ -4390,7 +4391,7 @@ fn jam_probe_play(session: &Session, app: &tauri::AppHandle, track_id: &str) {
     })
     .unwrap_or(0);
 
-    crate::playback::ensure_player(app, session);
+    crate::playback::ensure_player(&host(&app), session);
     match crate::playback::play(&state, track_id, 0, duration) {
         Ok(()) => log::info!("SP_JAM: la prueba suena {track_id} ({duration} ms)"),
         Err(e) => log::error!("SP_JAM: la prueba no pudo sonar: {e}"),
@@ -4422,7 +4423,7 @@ fn jam_queue_tracks(session: &Session, session_id: &str) -> Option<Vec<String>> 
         return None;
     }
 
-    super::jamlist::tracks(&bytes)
+    star_core::spclient::jamlist::tracks(&bytes)
 }
 
 /// La puerta de salida, que es la última porque **puede cerrar la sesión**.
@@ -4846,129 +4847,3 @@ fn find_key(value: &serde_json::Value, key: &str) -> Option<String> {
 
 // ---------------------------------------------------------------------------
 // Las traducciones de las letras
-// ---------------------------------------------------------------------------
-
-/// `STAR_MUSIC_SP_LYRICS=1`: what `/color-lyrics/v2` sends besides the lines.
-///
-/// librespot reads the lines and drops `alternatives`, with a TODO that says
-/// nobody knows what it is for. The official client shows translations and
-/// romanised lyrics for some songs, and this is the question of whether they
-/// travel there — and whether asking in a language changes the answer.
-#[cfg(debug_assertions)]
-pub fn lyrics_requested() -> bool {
-    std::env::var("STAR_MUSIC_SP_LYRICS")
-        .map(|value| value != "0" && !value.is_empty())
-        .unwrap_or(false)
-}
-
-/// How much of a line is Latin letters, as a percentage of its letters.
-///
-/// The probe logs the *shape* of an alternative and never its words: a
-/// translation into Spanish is mostly Latin, a romanisation is all Latin, and
-/// the original script is almost none — that is enough to tell them apart
-/// without copying a song's lyrics into a log file.
-#[cfg(debug_assertions)]
-fn latin_share(text: &str) -> u32 {
-    let letters: Vec<char> = text.chars().filter(|c| c.is_alphabetic()).collect();
-    if letters.is_empty() {
-        return 0;
-    }
-    let latin = letters
-        .iter()
-        .filter(|c| c.is_ascii_alphabetic() || ('\u{00C0}'..='\u{024F}').contains(*c))
-        .count();
-    (latin * 100 / letters.len()) as u32
-}
-
-/// The shape of one answer: the song's language, then each alternative's keys,
-/// language, line count and how Latin its first non-empty lines are.
-#[cfg(debug_assertions)]
-fn log_lyrics_shape(label: &str, body: &[u8]) {
-    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body) else {
-        log::info!("[lyrics] {label}: no es JSON ({} bytes)", body.len());
-        return;
-    };
-    let lyrics = &json["lyrics"];
-    let keys = |value: &serde_json::Value| -> Vec<String> {
-        value.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default()
-    };
-    log::info!(
-        "[lyrics] {label}: language={} lines={} keys={:?}",
-        lyrics["language"],
-        lyrics["lines"].as_array().map_or(0, Vec::len),
-        keys(lyrics),
-    );
-    let alternatives = lyrics["alternatives"].as_array().cloned().unwrap_or_default();
-    log::info!(
-        "[lyrics] {label}: alternatives={} translationLanguages={} capStatus={}",
-        alternatives.len(),
-        lyrics["translationLanguages"],
-        lyrics["capStatus"],
-    );
-    for (i, alt) in alternatives.iter().enumerate() {
-        let lines = alt["lines"].as_array().cloned().unwrap_or_default();
-        let shares: Vec<u32> = lines
-            .iter()
-            .filter_map(|l| l.as_str().or_else(|| l["words"].as_str()))
-            .filter(|t| !t.trim().is_empty())
-            .take(5)
-            .map(latin_share)
-            .collect();
-        let kind = lines.first().map(|l| if l.is_string() { "string" } else { "object" });
-        log::info!(
-            "[lyrics] {label}: alt[{i}] language={} keys={:?} lines={} line_kind={kind:?} latin%={shares:?}",
-            alt["language"],
-            keys(alt),
-            lines.len(),
-        );
-    }
-}
-
-/// Ask for the same song's lyrics several ways and log what each answer
-/// carries. A header or a query parameter that brings `alternatives` to life is
-/// the whole finding; one that changes nothing is a finding too.
-#[cfg(debug_assertions)]
-pub fn run_lyrics_probe(session: &Session, track_id: &str) {
-    // Measured on four Korean songs: `translationLanguages` comes back `[]` and
-    // `alternatives` empty for every variant below — and also with
-    // `Accept-Language: es`/`en`. The list is the answer: an empty one means
-    // Spotify has no translation for that song, not that it was asked wrongly.
-    // The variants stay so that the day the list fills, the same run shows
-    // which one brings the text. See AGENTS.md, the lyrics translation trap.
-    let variants: [(&str, &str, Option<&str>); 8] = [
-        ("plain", "", None),
-        ("q-translationLanguage", "?translationLanguage=es", None),
-        ("q-translation", "?translation=es", None),
-        ("q-targetLanguage", "?targetLanguage=es", None),
-        ("q-language", "?language=es", None),
-        ("q-translationLanguages", "?translationLanguages=es", None),
-        (
-            "q-web-translationLanguage",
-            "?format=json&vocalRemoval=false&market=from_token&translationLanguage=es",
-            None,
-        ),
-        ("q-translate", "?translate=true&translationLanguage=es", None),
-    ];
-    for (label, query, language) in variants {
-        let owned = session.clone();
-        let endpoint = format!("/color-lyrics/v2/track/{track_id}{query}");
-        let language = language.map(str::to_owned);
-        let answer = call(session, async move {
-            let mut headers = reqwest::header::HeaderMap::new();
-            if let Some(language) = language {
-                if let Ok(value) = reqwest::header::HeaderValue::from_str(&language) {
-                    headers.insert(reqwest::header::ACCEPT_LANGUAGE, value);
-                }
-            }
-            owned
-                .spclient()
-                .request_as_json(&reqwest::Method::GET, &endpoint, Some(headers), None)
-                .await
-                .map_err(|e| format!("{e}"))
-        });
-        match answer {
-            Ok(body) => log_lyrics_shape(&format!("{track_id} {label}"), &body),
-            Err(e) => log::info!("[lyrics] {track_id} {label}: falló: {e}"),
-        }
-    }
-}

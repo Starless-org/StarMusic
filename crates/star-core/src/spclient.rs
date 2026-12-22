@@ -69,7 +69,7 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 /// cuenta que usa Star Music todos los días entra entera. Si alguna vez no entra,
 /// la respuesta trae los índices de página siguiente y esta constante es lo
 /// único que hay que subir.
-const ROOTLIST_PAGE: usize = 200;
+pub const ROOTLIST_PAGE: usize = 200;
 
 /// Corre una llamada async contra la sesión y devuelve su resultado en el hilo
 /// que la pidió.
@@ -78,7 +78,7 @@ const ROOTLIST_PAGE: usize = 200;
 /// puente es el runtime de librespot más un canal: la llamada se va, y este
 /// hilo espera con un timeout. El receptor se suelta al vencer, porque una
 /// llamada colgada no puede dejar la app sin ventana.
-fn call<T: Send + 'static>(
+pub fn call<T: Send + 'static>(
     session: &Session,
     call: impl Future<Output = Result<T, String>> + Send + 'static,
 ) -> Result<T, String> {
@@ -1178,7 +1178,7 @@ fn voice_of(track: &serde_json::Value) -> Option<VoiceParams> {
 /// `/lexicon-session-provider/context-resolve/v2/session/…`, con el query
 /// intacto: ahí van el `previousSegmentId` y el `requestId` que el servicio
 /// usa para saber qué segmento se está pidiendo.
-fn host_path(url: &str) -> String {
+pub fn host_path(url: &str) -> String {
     match url.strip_prefix("hm://") {
         Some(rest) => format!("/{rest}"),
         None => url.to_owned(),
@@ -1381,7 +1381,7 @@ pub fn search_tracks(session: &Session, query: &str) -> Result<Vec<Track>, Strin
 
 /// El dueño y el nombre de una playlist, que es todo lo que la prueba de Amigos
 /// mira (`friends/`). El error no se anota entero: la URL lleva el id.
-#[cfg(all(debug_assertions, desktop))]
+#[cfg(all(debug_assertions, not(any(target_os = "android", target_os = "ios"))))]
 pub fn playlist_owner_and_name(
     session: &Session,
     playlist_id: &str,
@@ -1403,7 +1403,7 @@ pub fn playlist_owner_and_name(
 /// Se lee una vez y se usa en los dos lugares que lo piden. Dos valores distintos
 /// para un mismo cambio es una forma de que el servicio lo rechace por un motivo
 /// que nadie va a poder leer en el log después.
-pub(super) fn now_millis() -> i64 {
+pub fn now_millis() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -2311,7 +2311,7 @@ fn details_change(
 /// se cose contra la revisión: mandar los cambios en un solo delta es una
 /// escritura y una revisión; mandarlos en deltas separados son dos y la
 /// segunda puede chocar con la primera.
-pub(super) fn delta(ops: Vec<Op>, user: &str, timestamp: i64) -> Delta {
+pub fn delta(ops: Vec<Op>, user: &str, timestamp: i64) -> Delta {
     Delta {
         ops,
         info: MessageField::some(ChangeInfo {
@@ -2786,7 +2786,7 @@ const JAM_QUEUE_ITEMS: usize = 12;
 /// La revisión puede no ser la última y da lo mismo: el servicio fusiona en vez
 /// de rechazar, que es lo que hace el escritorio cuando escribe contra la que
 /// tenía.
-fn rootlist_revision(session: &Session) -> Result<Vec<u8>, String> {
+pub fn rootlist_revision(session: &Session) -> Result<Vec<u8>, String> {
     rootlist(session)?.revision.ok_or_else(|| {
         log::error!("spclient: el rootlist vino sin revisión");
         "bad_response".to_string()
@@ -2947,32 +2947,20 @@ pub fn report_play(session: &Session, heard: plays::Heard) -> Result<(), String>
     })
 }
 
-#[cfg(debug_assertions)]
-mod probe;
-
-#[cfg(debug_assertions)]
-mod friendsprobe;
-
-#[cfg(debug_assertions)]
-pub use friendsprobe::{friends_requested, run_friends_probe};
-
 /// La cola compartida del jam: el servicio de listas y su protobuf.
-mod jamlist;
+pub mod jamlist;
 
 /// Los eventos que hacen que una canción escuchada cuente en la cuenta.
 pub mod plays;
 
+#[cfg(debug_assertions)]
+mod lyricsprobe;
+#[cfg(debug_assertions)]
+use lyricsprobe::{lyrics_requested, run_lyrics_probe};
+
 /// La búsqueda con artistas, álbumes y playlists, y las canciones de un álbum.
 mod search;
 pub use search::{album_tracks, search_all};
-
-#[cfg(debug_assertions)]
-pub use probe::{
-    create_requested, dj_requested, home_requested, jam_requested, pictures_requested,
-    private_requested, radio_requested, requested, run_create_probe, run_dj_probe, run_home_probe,
-    run_jam_probe, run_picture_probe, run_private_probe, run_probe, run_radio_probe, run_shape_probe,
-    run_voice_probe, shapes_requested, voice_requested, lyrics_requested, run_lyrics_probe,
-};
 
 #[cfg(test)]
 mod tests {

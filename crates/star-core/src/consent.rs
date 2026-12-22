@@ -98,7 +98,10 @@ impl Integration {
     pub fn available(self) -> bool {
         // Before the preview: Friends has code, and in a release build none of it.
         if self == Integration::Friends {
-            return cfg!(all(debug_assertions, desktop));
+            return cfg!(all(
+                debug_assertions,
+                not(any(target_os = "android", target_os = "ios"))
+            ));
         }
         if preview() {
             return true;

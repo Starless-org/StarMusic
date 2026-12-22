@@ -40,7 +40,7 @@ use std::sync::mpsc::Sender;
 use serde_json::{Value, json};
 
 use crate::consent::{self, Integration};
-use crate::media_keys::NowPlaying;
+use crate::now_playing::NowPlaying;
 
 const APP_ID: Option<&str> = option_env!("STAR_MUSIC_DISCORD_APP_ID");
 

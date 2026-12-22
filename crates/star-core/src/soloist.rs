@@ -31,7 +31,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager};
+use crate::host::Host;
 
 use crate::playback::PlaybackStatus;
 
@@ -256,14 +256,14 @@ fn expires_in_days(install: &Install) -> i64 {
     (ends as i64 - now_secs() as i64).div_euclid(86_400)
 }
 
-fn push(app: &AppHandle) {
-    if let Some(state) = app.try_state::<SoloistState>() {
+fn push(app: &impl Host) {
+    if let Some(state) = app.soloist() {
         let _ = app.emit(EVENT, state.status());
     }
 }
 
-fn push_playback(app: &AppHandle) {
-    if let Some(state) = app.try_state::<SoloistState>() {
+fn push_playback(app: &impl Host) {
+    if let Some(state) = app.soloist() {
         let _ = app.emit("player://status", state.playback_status());
     }
 }
@@ -273,7 +273,7 @@ fn push_playback(app: &AppHandle) {
 /// Download Spotify's build, check that Spotify signed it, and put it in place.
 ///
 /// Blocking: a few megabytes over the network. Call it from a blocking thread.
-pub fn download(app: &AppHandle) -> Result<(), String> {
+pub fn download(app: &impl Host) -> Result<(), String> {
     let root = root().ok_or_else(|| fail("soloist_no_dir", "no hay carpeta local"))?;
     let bin = root.join("bin");
     let staging = root.join("staging");
@@ -334,7 +334,7 @@ pub fn download(app: &AppHandle) -> Result<(), String> {
         downloaded_at: now,
         checked_at: Some(now),
     });
-    if let Some(state) = app.try_state::<SoloistState>() {
+    if let Some(state) = app.soloist() {
         state.set_error(None);
     }
     push(app);
@@ -389,7 +389,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 ///
 /// Quiet on purpose: the person never asked for it, and the build they have
 /// still works. A failure here is logged and tried again tomorrow.
-pub fn renew_if_due(app: &AppHandle) {
+pub fn renew_if_due(app: &impl Host) {
     let install = read_install();
     if !exe_path().is_some_and(|path| path.exists()) {
         return;
@@ -415,8 +415,8 @@ pub fn renew_if_due(app: &AppHandle) {
 ///
 /// Returns once the WebSocket answers, or with a code that says why not.
 /// Blocking. Call it from a blocking thread.
-pub fn start(app: &AppHandle) -> Result<(), String> {
-    let state = app.state::<SoloistState>();
+pub fn start(app: &impl Host) -> Result<(), String> {
+    let state = app.soloist().expect("soloist state");
     if state.with(|inner| inner.status.running).unwrap_or(false) {
         return Ok(());
     }
@@ -523,8 +523,8 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Stop Soloist. Used on sign-out, on exit, and before a new build is swapped in.
-pub fn stop(app: &AppHandle) {
-    let Some(state) = app.try_state::<SoloistState>() else { return };
+pub fn stop(app: &impl Host) {
+    let Some(state) = app.soloist() else { return };
     let child = state.with(|inner| {
         inner.commands = None;
         inner.status.running = false;
@@ -542,7 +542,7 @@ pub fn stop(app: &AppHandle) {
 
 /// Stop Soloist and forget everything that was the account's: the key and the
 /// Connect session. The binary stays — it is the machine's, not the account's.
-pub fn forget(app: &AppHandle) {
+pub fn forget(app: &impl Host) {
     stop(app);
     key::delete();
     if let Some(data) = data_dir() {
@@ -551,7 +551,7 @@ pub fn forget(app: &AppHandle) {
     push(app);
 }
 
-fn watch_exit(app: &AppHandle, child: Arc<Mutex<Child>>) {
+fn watch_exit(app: &impl Host, child: Arc<Mutex<Child>>) {
     let exit = loop {
         match child.lock().ok().and_then(|mut c| c.try_wait().ok()) {
             Some(Some(exit)) => break exit,
@@ -559,7 +559,7 @@ fn watch_exit(app: &AppHandle, child: Arc<Mutex<Child>>) {
             None => return,
         }
     };
-    let Some(state) = app.try_state::<SoloistState>() else { return };
+    let Some(state) = app.soloist() else { return };
     // A stop we asked for already cleared the slot; only an exit nobody asked
     // for is worth a word.
     let ours = state
@@ -595,7 +595,7 @@ fn hidden(mut command: Command) -> Command {
 
 // --- The WebSocket ----------------------------------------------------------------
 
-fn run_socket(app: &AppHandle, port: u16, commands: Receiver<Value>) {
+fn run_socket(app: &impl Host, port: u16, commands: Receiver<Value>) {
     let stream = match TcpStream::connect(("127.0.0.1", port)) {
         Ok(stream) => stream,
         Err(error) => {
@@ -652,7 +652,7 @@ fn run_socket(app: &AppHandle, port: u16, commands: Receiver<Value>) {
         if last_tick.elapsed() >= TICK {
             last_tick = Instant::now();
             let playing = app
-                .try_state::<SoloistState>()
+                .soloist()
                 .and_then(|s| s.with(|i| i.playback.state == "playing"))
                 .unwrap_or(false);
             if playing {
@@ -685,8 +685,8 @@ fn read_item(item: &Value) -> (Option<String>, Option<u32>) {
     (id, duration)
 }
 
-fn handle_event(app: &AppHandle, event: &Value) {
-    let Some(state) = app.try_state::<SoloistState>() else { return };
+fn handle_event(app: &impl Host, event: &Value) {
+    let Some(state) = app.soloist() else { return };
     let kind = event.get("type").and_then(Value::as_str).unwrap_or("");
     // One line per song change: the id and the duration Star Music read from
     // it, never the name or anything else from the item. It is what found
@@ -706,7 +706,7 @@ fn handle_event(app: &AppHandle, event: &Value) {
                 log::info!("soloist: emparejado, la reproducción pasa a Soloist");
                 // Soloist is the one playing now: librespot's player gives the
                 // audio device back so the two never hold it at once.
-                if let Some(playback) = app.try_state::<crate::playback::PlaybackState>() {
+                if let Some(playback) = app.playback() {
                     crate::playback::shutdown(&playback);
                 }
             }
@@ -827,8 +827,8 @@ fn from_percent(percent: u16) -> u16 {
     (u32::from(percent.min(100)) * 65_535 / 100) as u16
 }
 
-fn send(app: &AppHandle, command: Value) -> Result<(), String> {
-    let state = app.state::<SoloistState>();
+fn send(app: &impl Host, command: Value) -> Result<(), String> {
+    let state = app.soloist().expect("soloist state");
     let sender = state.with(|inner| inner.commands.clone()).flatten();
     match sender {
         Some(sender) => sender.send(command).map_err(|_| "soloist_stopped".to_string()),
@@ -838,9 +838,9 @@ fn send(app: &AppHandle, command: Value) -> Result<(), String> {
 
 // --- What the playback commands call while Soloist is active ----------------------
 
-pub fn play(app: &AppHandle, track_id: &str, position_ms: u32) -> Result<(), String> {
+pub fn play(app: &impl Host, track_id: &str, position_ms: u32) -> Result<(), String> {
     let id = bare_id(track_id);
-    app.state::<SoloistState>().with(|inner| {
+    app.soloist().expect("soloist state").with(|inner| {
         inner.playback = Playback {
             requested: Some(id.clone()),
             volume: inner.playback.volume,
@@ -859,8 +859,8 @@ pub fn play(app: &AppHandle, track_id: &str, position_ms: u32) -> Result<(), Str
     Ok(())
 }
 
-pub fn toggle(app: &AppHandle) -> Result<(), String> {
-    let status = app.state::<SoloistState>().playback_status();
+pub fn toggle(app: &impl Host) -> Result<(), String> {
+    let status = app.soloist().expect("soloist state").playback_status();
     if status.playing {
         send(app, json!({"type": "command", "command": "pause"}))
     } else if status.finished {
@@ -875,12 +875,12 @@ pub fn toggle(app: &AppHandle) -> Result<(), String> {
     }
 }
 
-pub fn seek(app: &AppHandle, position_ms: u32) -> Result<(), String> {
+pub fn seek(app: &impl Host, position_ms: u32) -> Result<(), String> {
     send(app, json!({"type": "command", "command": "seek", "position_ms": position_ms}))
 }
 
-pub fn set_volume(app: &AppHandle, volume: u16) {
-    app.state::<SoloistState>().with(|inner| inner.playback.volume = volume);
+pub fn set_volume(app: &impl Host, volume: u16) {
+    app.soloist().expect("soloist state").with(|inner| inner.playback.volume = volume);
     let _ = send(app, json!({"type": "command", "command": "set_volume", "volume": to_percent(volume)}));
     crate::settings::save_volume(volume);
 }
@@ -891,7 +891,7 @@ pub fn set_volume(app: &AppHandle, volume: u16) {
 ///
 /// **A refused key is said now, not later.** The testers of Spotifast met a bad
 /// key only when nothing played; here the setup answers the paste.
-pub fn set_key(app: &AppHandle, value: &str) -> Result<(), String> {
+pub fn set_key(app: &impl Host, value: &str) -> Result<(), String> {
     let value = value.trim();
     if value.is_empty() || value.len() > 512 || value.chars().any(char::is_whitespace) {
         return Err("soloist_key_invalid".to_string());
@@ -917,7 +917,7 @@ fn fail(code: &str, detail: impl std::fmt::Display) -> String {
 }
 
 #[cfg(windows)]
-pub(crate) mod key {
+pub mod key {
     //! The key in the Windows Credential Manager: encrypted for the user by the
     //! system, outside every file Star Music writes, and gone with `delete`.
 
@@ -945,7 +945,7 @@ pub(crate) mod key {
         delete_at(TARGET)
     }
 
-    pub(crate) fn write_at(name: &str, value: &str) -> Result<(), String> {
+    pub fn write_at(name: &str, value: &str) -> Result<(), String> {
         let mut target = wide(name);
         let mut blob = value.as_bytes().to_vec();
         let credential = CREDENTIALW {
@@ -961,7 +961,7 @@ pub(crate) mod key {
         unsafe { CredWriteW(&credential, 0) }.map_err(|e| super::fail("soloist_key_store_failed", e))
     }
 
-    pub(crate) fn read_at(name: &str) -> Option<String> {
+    pub fn read_at(name: &str) -> Option<String> {
         let target = wide(name);
         let mut found: *mut CREDENTIALW = std::ptr::null_mut();
         // SAFETY: `found` is filled by the system and released with `CredFree`.
@@ -978,7 +978,7 @@ pub(crate) mod key {
         }
     }
 
-    pub(crate) fn delete_at(name: &str) {
+    pub fn delete_at(name: &str) {
         let target = wide(name);
         // SAFETY: a plain call with a buffer that outlives it.
         let _ = unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) };
@@ -986,7 +986,7 @@ pub(crate) mod key {
 }
 
 #[cfg(not(windows))]
-pub(crate) mod key {
+pub mod key {
     //! Soloist is offered on Windows only for now: there is no credential store
     //! wired here for anything else, and a key in a plain file is not an option.
     pub fn write(_: &str) -> Result<(), String> {
@@ -996,13 +996,13 @@ pub(crate) mod key {
         None
     }
     pub fn delete() {}
-    pub(crate) fn write_at(_: &str, _: &str) -> Result<(), String> {
+    pub fn write_at(_: &str, _: &str) -> Result<(), String> {
         Err("soloist_unsupported".to_string())
     }
-    pub(crate) fn read_at(_: &str) -> Option<String> {
+    pub fn read_at(_: &str) -> Option<String> {
         None
     }
-    pub(crate) fn delete_at(_: &str) {}
+    pub fn delete_at(_: &str) {}
 }
 
 #[cfg(windows)]

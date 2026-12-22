@@ -22,7 +22,7 @@ use librespot_protocol::playlist4_external::SelectedListContent;
 use protobuf::Message;
 use serde_json::Value;
 
-use super::{call, create_playlist, set_playlist_visibility};
+use star_core::spclient::{call, create_playlist, set_playlist_visibility};
 
 fn flag(name: &str) -> bool {
     std::env::var(name).is_ok_and(|v| !v.is_empty() && v != "0")
@@ -265,7 +265,7 @@ fn read_proof_by_id(session: &Session, playlist_id: &str, username: &str, code: 
 /// otras personas que ya están en la biblioteca. Mide lo que se puede con una
 /// sola cuenta; no mide cuánto tarda en verse una playlist recién creada.
 fn read_others_from_library(session: &Session, own: &str) {
-    let library = match super::playlists(session) {
+    let library = match star_core::spclient::playlists(session) {
         Ok(library) => library,
         Err(e) => {
             log::error!("SP_FRIENDS: no se pudo leer la biblioteca: {e}");
@@ -334,7 +334,7 @@ fn from_followed(session: &Session, own: &str) -> Vec<(String, String)> {
 }
 
 fn write_proof(session: &Session, own: &str) {
-    let code = format!("SM{:x}", super::now_millis());
+    let code = format!("SM{:x}", star_core::spclient::now_millis());
     let name = format!("Star Music prueba {code}");
     let id = match create_playlist(session, &name) {
         Ok(id) => id,

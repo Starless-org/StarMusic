@@ -27,9 +27,8 @@ use librespot_core::error::ErrorKind;
 use librespot_core::{Session, SpotifyId, SpotifyUri};
 use librespot_metadata::audio::AudioFileFormat;
 use librespot_metadata::{Metadata, Track as MetaTrack};
-use tauri::{AppHandle, Emitter, Manager};
+use crate::host::Host;
 
-use crate::SessionState;
 
 /// The verdict for the session that is up, or `None` while it is not known.
 #[derive(Default)]
@@ -68,14 +67,14 @@ const FORMATS: [AudioFileFormat; 4] = [
 /// Called from both doors a session comes in through —the restore at launch and
 /// the login— right after it is put in its slot. It waits for the handshake the
 /// way every command does (`SessionState::ready`).
-pub fn spawn(app: &AppHandle) {
+pub fn spawn(app: &impl Host) {
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(state) = app.try_state::<KeyCheckState>() else {
+    crate::runtime::spawn_blocking(move || {
+        let Some(state) = app.key_check() else {
             return;
         };
         state.set(None);
-        let Ok(session) = app.state::<SessionState>().ready() else {
+        let Ok(session) = app.session().expect("session state").ready() else {
             return;
         };
         let verdict = check(&session);
@@ -103,8 +102,8 @@ pub fn spawn(app: &AppHandle) {
 }
 
 /// Forget the verdict: the account that earned it signed out.
-pub fn clear(app: &AppHandle) {
-    if let Some(state) = app.try_state::<KeyCheckState>() {
+pub fn clear(app: &impl Host) {
+    if let Some(state) = app.key_check() {
         state.set(None);
     }
     let _ = app.emit(EVENT, None::<bool>);
@@ -145,7 +144,7 @@ fn check(session: &Session) -> Option<bool> {
 /// that account would see the warning and have its real song errors relabelled
 /// as `keys_refused`. So the error itself is looked at: an `AesKey` is a
 /// refusal, everything else is "could not tell".
-pub(crate) fn verdict(error: Option<&librespot_core::Error>) -> Option<bool> {
+pub fn verdict(error: Option<&librespot_core::Error>) -> Option<bool> {
     let Some(error) = error else {
         return Some(false);
     };

@@ -22,7 +22,7 @@ use librespot_playback::{
     player::{Player, PlayerEvent},
 };
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use crate::host::Host;
 
 use crate::auth;
 
@@ -261,8 +261,8 @@ impl PlaybackState {
 /// Returns quietly if there is already one: the session is rebuilt on every
 /// launch, but the audio device should not be reopened under a track that is
 /// already playing.
-pub fn ensure_player(app: &AppHandle, session: &Session) {
-    let Some(state) = app.try_state::<PlaybackState>() else {
+pub fn ensure_player(app: &impl Host, session: &Session) {
+    let Some(state) = app.playback() else {
         return;
     };
     if state.player().is_some() {
@@ -283,14 +283,14 @@ pub fn ensure_player(app: &AppHandle, session: &Session) {
 /// handle on hardware the account already owns.
 ///
 /// Blocking. Call it from a blocking thread.
-pub fn warm_audio_device(app: &AppHandle, session: Session) {
+pub fn warm_audio_device(app: &impl Host, session: Session) {
     // `AppHandle` is cheap to clone and owns what it points at, which is what lets
     // this outlive the closure it was handed to.
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || ensure_player(&app, &session));
+    crate::runtime::spawn_blocking(move || ensure_player(&app, &session));
 }
 
-fn build_player(app: &AppHandle, state: &PlaybackState, session: &Session) {
+fn build_player(app: &impl Host, state: &PlaybackState, session: &Session) {
     let mut config = PlayerConfig::default();
     config.position_update_interval = Some(std::time::Duration::from_millis(POSITION_INTERVAL_MS));
     // **Leídos acá y sólo acá: el player se arma una vez.** La calidad y la
@@ -378,7 +378,7 @@ fn build_player(app: &AppHandle, state: &PlaybackState, session: &Session) {
 /// So the app asks the one question the player cannot answer: has the
 /// position moved? If it has not, for long enough that no slow device could
 /// explain it, the player is stuck and the app goes and builds another one.
-pub fn watch(app: AppHandle) {
+pub fn watch(app: impl Host) {
     // A development tool: `STAR_MUSIC_STALL_TEST=1` forces one stall recovery
     // twenty seconds in, so the recovery can be tried without waiting for a
     // device that really stops answering.
@@ -419,7 +419,7 @@ pub fn watch(app: AppHandle) {
                 continue;
             }
 
-            let Some(state) = app.try_state::<PlaybackState>() else {
+            let Some(state) = app.playback() else {
                 return;
             };
             // No player, nothing to watch.
@@ -505,8 +505,8 @@ fn forced_stall_requested() -> bool {
 ///    device, and the only thing that makes it quiet is having nothing left
 ///    to fetch. A session that is gone leaves it with silence.
 /// 3. A new player is built on the new session, and the track goes back on.
-fn recover_from_stall(app: &AppHandle, reason: &str, resume_ms: u32) {
-    let Some(state) = app.try_state::<PlaybackState>() else {
+fn recover_from_stall(app: &impl Host, reason: &str, resume_ms: u32) {
+    let Some(state) = app.playback() else {
         return;
     };
 
@@ -550,7 +550,7 @@ fn recover_from_stall(app: &AppHandle, reason: &str, resume_ms: u32) {
     }
 
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::spawn_blocking(move || {
         rebuild_after_stall(&app, resume_ms);
     });
 }
@@ -558,8 +558,8 @@ fn recover_from_stall(app: &AppHandle, reason: &str, resume_ms: u32) {
 /// Put the player back together after it stopped answering.
 ///
 /// Blocking: it waits for the handshake. It runs on its own thread.
-fn rebuild_after_stall(app: &AppHandle, resume_ms: u32) {
-    let Some(state) = app.try_state::<PlaybackState>() else {
+fn rebuild_after_stall(app: &impl Host, resume_ms: u32) {
+    let Some(state) = app.playback() else {
         return;
     };
 
@@ -628,10 +628,10 @@ fn abandon(player: Arc<Player>) {
 }
 
 /// librespot reports on its own task; the webview gets a coarse summary.
-fn forward_events(app: AppHandle, player: Arc<Player>, generation: u32) {
+fn forward_events(app: impl Host, player: Arc<Player>, generation: u32) {
     let mut receiver = player.get_player_event_channel();
 
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         // Whether this player was left behind on purpose. A player that is
         // parked inside the audio device must not be dropped here: dropping it
         // joins its thread, and that thread is not coming back.
@@ -641,7 +641,7 @@ fn forward_events(app: AppHandle, player: Arc<Player>, generation: u32) {
         let mut last_echo: Option<std::time::Instant> = None;
 
         while let Some(event) = receiver.recv().await {
-            let Some(state) = app.try_state::<PlaybackState>() else {
+            let Some(state) = app.playback() else {
                 // The app is going away. Whatever happens to the player thread
                 // now is not this task's problem, and waiting for it could
                 // freeze a runtime worker for good.
@@ -687,7 +687,7 @@ fn forward_events(app: AppHandle, player: Arc<Player>, generation: u32) {
                     // borrow of the `State` that owns it, so the whole question is
                     // asked and answered inside.
                     let session_gone = app
-                        .try_state::<crate::SessionState>()
+                        .session()
                         .map(|state| {
                             state
                                 .0
@@ -717,7 +717,7 @@ fn forward_events(app: AppHandle, player: Arc<Player>, generation: u32) {
                         // that failed goes back on when it is up.
                         schedule_reconnect(&app, track_id, state.status().real_duration_ms);
                     } else if app
-                        .try_state::<crate::keycheck::KeyCheckState>()
+                        .key_check()
                         .and_then(|state| state.refused())
                         == Some(true)
                     {
@@ -933,8 +933,8 @@ const PREFERRED_FORMATS: [AudioFileFormat; 7] = [
 ///
 /// Fire and forget, on the session's own runtime: the player is already
 /// loading, and this must never be the reason a track starts late.
-fn log_track_files(app: &AppHandle, track_id: &SpotifyUri) {
-    let Some(session) = app.try_state::<crate::SessionState>().and_then(|state| {
+fn log_track_files(app: &impl Host, track_id: &SpotifyUri) {
+    let Some(session) = app.session().and_then(|state| {
         state.0.lock().ok().and_then(|guard| guard.as_ref().cloned())
     }) else {
         return;
@@ -1049,8 +1049,8 @@ pub fn play(
 /// Toma el `AppHandle` y no el estado porque la called la hace **el hilo de la
 /// voz**, que corre fuera del hilo de los comandos: el estado de Tauri se
 /// presta, no se clona, y el `PlaybackState` no se puede copiar.
-pub fn stop(app: &AppHandle) -> Result<(), String> {
-    let Some(state) = app.try_state::<PlaybackState>() else {
+pub fn stop(app: &impl Host) -> Result<(), String> {
+    let Some(state) = app.playback() else {
         return Err("no_player".to_string());
     };
     let player = state.live_player()?;
@@ -1076,7 +1076,7 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub fn toggle(app: &AppHandle, state: &PlaybackState) -> Result<(), String> {
+pub fn toggle(app: &impl Host, state: &PlaybackState) -> Result<(), String> {
     let player = state.live_player()?;
     let current = state.status();
 
@@ -1145,7 +1145,7 @@ pub fn toggle(app: &AppHandle, state: &PlaybackState) -> Result<(), String> {
 }
 
 /// Tell the webview what the player is doing right now.
-fn push_status(app: &AppHandle, state: &PlaybackState) {
+fn push_status(app: &impl Host, state: &PlaybackState) {
     let _ = app.emit("player://status", state.status());
 }
 
@@ -1201,8 +1201,8 @@ const MAX_RECONNECTS: u32 = 3;
 /// The guard is the whole of it. A dead session produces one `Unavailable` per
 /// track, and the app asks for the next one every time, so without the guard
 /// a machine with no network would open a session per failed track, forever.
-fn schedule_reconnect(app: &AppHandle, track_id: &SpotifyUri, duration_ms: u32) {
-    let Some(state) = app.try_state::<PlaybackState>() else {
+fn schedule_reconnect(app: &impl Host, track_id: &SpotifyUri, duration_ms: u32) {
+    let Some(state) = app.playback() else {
         return;
     };
 
@@ -1233,7 +1233,7 @@ fn schedule_reconnect(app: &AppHandle, track_id: &SpotifyUri, duration_ms: u32) 
     };
 
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::spawn_blocking(move || {
         rebuild_and_resume(&app, (track_id, duration_ms));
     });
 }
@@ -1249,9 +1249,9 @@ fn schedule_reconnect(app: &AppHandle, track_id: &SpotifyUri, duration_ms: u32) 
 ///
 /// A click is the same request a failure makes, and the only one a person can
 /// make. The session goes up again and the track goes back on with it.
-pub fn reconnect_and_play(app: &AppHandle, track_id: &str, duration_ms: u32) -> Result<(), String> {
+pub fn reconnect_and_play(app: &impl Host, track_id: &str, duration_ms: u32) -> Result<(), String> {
     let uri = track_uri(track_id)?;
-    let Some(state) = app.try_state::<PlaybackState>() else {
+    let Some(state) = app.playback() else {
         return Ok(());
     };
 
@@ -1297,8 +1297,8 @@ pub fn reconnect_and_play(app: &AppHandle, track_id: &str, duration_ms: u32) -> 
 /// audio device, and the device is what the user is here for.
 ///
 /// Blocking: it waits for the handshake. It runs on its own thread.
-fn rebuild_and_resume(app: &AppHandle, fallback: (String, u32)) {
-    let Some(state) = app.try_state::<PlaybackState>() else {
+fn rebuild_and_resume(app: &impl Host, fallback: (String, u32)) {
+    let Some(state) = app.playback() else {
         return;
     };
 
@@ -1340,8 +1340,8 @@ fn rebuild_and_resume(app: &AppHandle, fallback: (String, u32)) {
 ///
 /// The old one is shut down outside the lock: `shutdown` is a teardown of the
 /// network, and there is no reason to hold the lock through it.
-fn install_session(app: &AppHandle, session: &Session) {
-    let Some(state) = app.try_state::<crate::SessionState>() else {
+fn install_session(app: &impl Host, session: &Session) {
+    let Some(state) = app.session() else {
         return;
     };
     let previous = {
@@ -1402,8 +1402,8 @@ pub const PROBE_TRACK: &str = "6Nle9hKrkL1wQpwNfEkxjh";
 /// comes back on its own. The credential is on disk, so the way back is the
 /// way in —and the point of the probe is to watch that door open on a click.
 #[cfg(debug_assertions)]
-pub fn kill_session(app: &AppHandle) {
-    let Some(state) = app.try_state::<crate::SessionState>() else {
+pub fn kill_session(app: &impl Host) {
+    let Some(state) = app.session() else {
         return;
     };
     let session = state.0.lock().ok().and_then(|guard| guard.clone());

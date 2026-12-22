@@ -10,6 +10,7 @@
 //! "it doesn't play" into a line to read, which is the difference between
 //! debugging and guessing.
 
+use crate::host::host;
 use std::time::{Duration, Instant};
 
 use librespot_core::session::Session;
@@ -58,7 +59,7 @@ pub fn run(app: AppHandle) {
         let Some(state) = app.try_state::<PlaybackState>() else {
             return;
         };
-        crate::playback::ensure_player(&app, &session);
+        crate::playback::ensure_player(&host(&app), &session);
 
         match crate::playback::play(&state, &track_id, 0, 0) {
             Ok(()) => {

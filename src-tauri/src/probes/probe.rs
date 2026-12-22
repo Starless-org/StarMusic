@@ -14,6 +14,7 @@
 //! `spclient.rs`, cerrado por `#[cfg(debug_assertions)]`: en release este archivo
 //! ni siquiera existe.
 
+use crate::host::host;
 use librespot_core::version::{SPOTIFY_MOBILE_VERSION, SPOTIFY_SEMANTIC_VERSION};
 use librespot_core::{Session, SpotifyId, SpotifyUri};
 use librespot_metadata::{Metadata, Track as MetaTrack};
@@ -4390,7 +4391,7 @@ fn jam_probe_play(session: &Session, app: &tauri::AppHandle, track_id: &str) {
     })
     .unwrap_or(0);
 
-    crate::playback::ensure_player(app, session);
+    crate::playback::ensure_player(&host(&app), session);
     match crate::playback::play(&state, track_id, 0, duration) {
         Ok(()) => log::info!("SP_JAM: la prueba suena {track_id} ({duration} ms)"),
         Err(e) => log::error!("SP_JAM: la prueba no pudo sonar: {e}"),

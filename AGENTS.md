@@ -82,18 +82,21 @@ crates/star-core/src/     lo que no tiene interfaz: ni Tauri ni webview. Lo usa 
   logging.rs              el log local con rotación
   consent.rs              los permisos de cada integración: qué dejó salir la persona
   discord.rs              el estado de Discord, por el pipe local, sólo con permiso
-src-tauri/src/
-  lib.rs                  comandos Tauri, el registro, el ciclo de vida
   auth.rs                 OAuth y la sesión de librespot
   spclient.rs             la biblioteca, leída por la sesión (ver Regla 7)
   spclient/plays.rs       los eventos que hacen que una canción cuente en la cuenta
   playback.rs             el player de librespot y el volumen
-  media_keys.rs           las teclas multimedia y la tarjeta de medios de Windows
-  tray.rs                 el ícono de la bandeja y su menú
-  startup.rs              "Iniciar con Windows": el valor en la clave Run
   report.rs               detección de crash, limpiado y envío
   keycheck.rs             si Spotify le niega las claves de audio a la cuenta, preguntado al entrar
   soloist.rs              Spotify Soloist para esas cuentas: descarga, clave, proceso y WebSocket
+  host.rs                 lo que el núcleo le pide a quien dibuja (eventos y estado)
+src-tauri/src/
+  lib.rs                  comandos Tauri, el registro, el ciclo de vida
+  host.rs                 el `Host` del núcleo, contestado con Tauri: eventos y estado
+  probes/                 las sondas que necesitan la app corriendo; sólo en debug
+  media_keys.rs           las teclas multimedia y la tarjeta de medios de Windows
+  tray.rs                 el ícono de la bandeja y su menú
+  startup.rs              "Iniciar con Windows": el valor en la clave Run
   friends/                Amigos: llave, prueba de cuenta, cliente del servicio y lo que se escucha, cifrado y en vivo; sólo en debug
 relay/                    el Worker que recibe los reportes y crea los issues
 friends-service/          el Worker de Amigos, aparte de relay/ y sin desplegar

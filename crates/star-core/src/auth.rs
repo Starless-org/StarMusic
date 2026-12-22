@@ -66,7 +66,7 @@ pub const SCOPES: &[&str] = &["streaming"];
 /// language is how an app ends up half-translated with error strings that fit no
 /// layout. The human-readable version goes to the log file, where only a
 /// developer will ever read it.
-pub(crate) fn fail(code: &str, detail: impl std::fmt::Display) -> String {
+pub fn fail(code: &str, detail: impl std::fmt::Display) -> String {
     // Through `log`, not `eprintln!`: `eprintln!` goes straight to stderr and a
     // GUI app has no stderr to go to, so the one place a human might look — the
     // log file — would be the one place the reason never reached.
@@ -163,7 +163,7 @@ pub fn session_config(client_id: &str) -> SessionConfig {
     config.client_id = client_id.to_string();
     // A phone and a computer on one account are two devices, not one. No
     // space: the jam puts the id in a URL path.
-    config.device_id = if cfg!(mobile) { "StarMusic-Android" } else { "StarMusic" }.to_string();
+    config.device_id = if cfg!(any(target_os = "android", target_os = "ios")) { "StarMusic-Android" } else { "StarMusic" }.to_string();
     // librespot downloads each track into this folder, and its default is
     // unwritable on a phone. See `paths::temp_dir`.
     config.tmp_dir = crate::paths::temp_dir();
@@ -274,7 +274,7 @@ pub fn cached_session(cache: &Cache) -> Option<Session> {
 ///
 /// `open_url` is the phone's way to the browser; the desktop one is inside
 /// `librespot-oauth`.
-#[cfg(desktop)]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn pkce(
     client_id: &str,
     redirect_uri: &str,
@@ -317,7 +317,7 @@ const CALLBACK_PAGE: &str = "<!doctype html><meta charset=utf-8>\
 ///
 /// The redirect is the same `127.0.0.1:8989`: the browser runs on the same
 /// phone, so the loopback is the app's. See `docs/android.md`.
-#[cfg(mobile)]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 fn pkce(
     client_id: &str,
     redirect_uri: &str,

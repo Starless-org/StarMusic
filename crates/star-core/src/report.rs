@@ -156,7 +156,7 @@ pub fn mark_session_start() {
     }
     settle_previous_session(&files);
 
-    if let Err(e) = fs::write(&files.live, crate::version_line()) {
+    if let Err(e) = fs::write(&files.live, crate::version::version_line()) {
         log::warn!("no se pudo escribir el marcador de sesión: {e}");
     }
 }
@@ -178,7 +178,7 @@ pub fn mark_session_end() {
 /// from the recents, short on memory— and `RunEvent::Exit` does not come. See
 /// `docs/android.md`.
 pub fn previous_session_crashed() -> bool {
-    if cfg!(mobile) {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
         return false;
     }
     SessionFiles::locate().is_some_and(|files| files.crash_is_pending())
@@ -573,7 +573,7 @@ impl Kind {
 
 /// The title the report gets.
 fn title(kind: Kind) -> String {
-    let version = crate::version_line();
+    let version = crate::version::version_line();
     match kind {
         Kind::Bug => format!("Problema en {version}"),
         Kind::Idea => format!("Idea para {version}"),
@@ -639,7 +639,7 @@ pub fn build(
     let mut out = String::new();
 
     out.push_str("## Entorno / Environment\n\n");
-    out.push_str(&format!("- Version: `{}`\n", crate::version_line()));
+    out.push_str(&format!("- Version: `{}`\n", crate::version::version_line()));
     out.push_str(&format!("- SO: `{}`\n", std::env::consts::OS));
     out.push_str(&format!("- Arquitectura: `{}`\n", std::env::consts::ARCH));
 
@@ -719,7 +719,7 @@ fn submit_to(
     } else {
         None
     };
-    let version = crate::version_line();
+    let version = crate::version::version_line();
     let payload = RelayPayload {
         kind: kind.wire_name(),
         title: &title,
@@ -869,7 +869,7 @@ pub fn simulate_crash() -> Result<(), String> {
     let text = "panic en src-tauri/src/report.rs:1:1\ncrash simulado desde Ajustes\n";
     fs::write(&live, text).map_err(|e| format!("no se pudo escribir el panic: {e}"))?;
     fs::rename(&live, &moved).map_err(|e| format!("no se pudo apartar el panic: {e}"))?;
-    fs::write(&crash, crate::version_line())
+    fs::write(&crash, crate::version::version_line())
         .map_err(|e| format!("no se pudo escribir el marcador: {e}"))?;
 
     log::warn!("crash simulado desde el panel de desarrollo");

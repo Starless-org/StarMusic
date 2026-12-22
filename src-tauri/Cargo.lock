@@ -5321,22 +5321,29 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 name = "star-core"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "cpal",
  "dirs",
  "env_logger",
  "futures-util",
  "librespot-core",
  "librespot-metadata",
+ "librespot-oauth",
  "librespot-playback",
  "librespot-protocol",
  "log",
  "protobuf",
  "rand 0.9.5",
+ "regex",
  "reqwest 0.12.28",
  "rodio",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "symphonia",
+ "url",
+ "urlencoding",
+ "windows 0.62.2",
 ]
 
 [[package]]

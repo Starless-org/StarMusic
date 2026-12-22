@@ -10,7 +10,7 @@
 // The desktop build keeps the warning, and that is the one that finds dead code.
 #![cfg_attr(mobile, allow(dead_code))]
 
-mod auth;
+use star_core::auth;
 mod background;
 use star_core::beat;
 use star_core::consent;
@@ -34,7 +34,7 @@ mod media_keys;
 use star_core::models;
 use star_core::paths;
 mod playback;
-mod report;
+use star_core::report;
 mod selftest;
 use star_core::settings;
 mod soloist;
@@ -86,15 +86,6 @@ use playback::{PlaybackState, PlaybackStatus};
 use models::{
     Account, DjMix, DjVoiceEvent, JamSession, Lyrics, Playlist, PlaylistDetails, Track,
 };
-
-/// The version a report carries, read from the compiled-in crate metadata.
-///
-/// `Cargo.toml` is one of the four manifests star keeps in step (`bun run version`),
-/// and CI fails the build if they drift, so this is the version that actually
-/// shipped — the same number `tauri.conf.json` compiled into the binary.
-pub fn version_line() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
-}
 
 // ---------------------------------------------------------------------------
 // Crash reporting
@@ -2317,6 +2308,10 @@ async fn reset_customisation() -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Cargo.toml is one of the four manifests star keeps in step, so this is the
+    // version that ships. Before anything that could write it down.
+    star_core::version::set(env!("CARGO_PKG_VERSION"));
+
     let context = tauri::generate_context!();
     // Before any window exists: the taskbar reads the id when the window is
     // created, and the media card reads it when the session opens.

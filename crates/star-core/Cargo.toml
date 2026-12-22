@@ -20,7 +20,10 @@ protobuf = "3"
 futures-util = "0.3"
 rand = "0.9"
 # The TLS is chosen by the app, per platform, like librespot's.
-reqwest = { version = "0.12", default-features = false, features = ["json"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json"] }
+# The crash and feedback report: scrubbing the log and building the URL.
+regex = "1"
+urlencoding = "2"
 librespot-playback = { version = "0.8", default-features = false, features = [
     "rodio-backend",
 ] }
@@ -35,3 +38,20 @@ dirs = "7"
 # for refusing a track is silently discarded (`logging.rs`).
 env_logger = "0.11"
 log = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Kernel",
+    "Win32_UI_Shell",
+] }
+
+# The browser login. The desktop uses `librespot-oauth`; a phone builds its own.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+librespot-oauth = "0.8"
+
+[target.'cfg(target_os = "android")'.dependencies]
+base64 = "0.23"
+sha2 = "0.11"
+url = "2"

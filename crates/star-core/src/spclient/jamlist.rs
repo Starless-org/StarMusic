@@ -34,7 +34,7 @@
 //! leer las canciones.
 
 /// El cuerpo de un `GetListsRequest` para una lista.
-pub(super) fn request(uri: &str) -> Vec<u8> {
+pub fn request(uri: &str) -> Vec<u8> {
     // `RequestedFields { all: true }` — campo 1, varint.
     let requested = vec![0x08, 0x01];
     // `RequestOptions { requested_fields: 4 }`
@@ -55,7 +55,7 @@ pub(super) fn request(uri: &str) -> Vec<u8> {
 /// se entendió, y distinguishable de una cola de verdad. Por eso esto devuelve
 /// `Option`: `None` es "no se pudo leer", y `Some(vec![])` es "la lista está
 /// vacía".
-pub(super) fn tracks(body: &[u8]) -> Option<Vec<String>> {
+pub fn tracks(body: &[u8]) -> Option<Vec<String>> {
     let mut reader = Reader::new(body);
     let mut out = Vec::new();
     let mut seen = false;
@@ -166,7 +166,7 @@ fn varint(mut value: u64) -> Vec<u8> {
 ///
 /// Viene en la respuesta de la lectura —`GetListResponse.info.revision`— y es
 /// una secuencia de bytes, no un texto.
-pub(super) fn revision(body: &[u8]) -> Option<Vec<u8>> {
+pub fn revision(body: &[u8]) -> Option<Vec<u8>> {
     let mut reader = Reader::new(body);
 
     while let Some((number, wire)) = reader.field() {

@@ -13,6 +13,14 @@ workspace = "../../src-tauri"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+librespot-core = { version = "0.8", default-features = false }
+librespot-metadata = { version = "0.8", default-features = false }
+librespot-protocol = "0.8"
+protobuf = "3"
+futures-util = "0.3"
+rand = "0.9"
+# The TLS is chosen by the app, per platform, like librespot's.
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
 librespot-playback = { version = "0.8", default-features = false, features = [
     "rodio-backend",
 ] }

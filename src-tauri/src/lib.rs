@@ -38,7 +38,9 @@ mod report;
 mod selftest;
 use star_core::settings;
 mod soloist;
-mod spclient;
+#[cfg(debug_assertions)]
+mod probes;
+use star_core::spclient;
 mod startup;
 #[cfg(desktop)]
 mod window_state;
@@ -2493,60 +2495,60 @@ pub fn run() {
             // Before it because both wait for the same session and the self-test
             // takes the handle by value.
             #[cfg(debug_assertions)]
-            if spclient::requested() {
-                spclient::run_probe(handle.clone());
+            if probes::requested() {
+                probes::run_probe(handle.clone());
             }
             #[cfg(debug_assertions)]
-            if spclient::shapes_requested() {
-                spclient::run_shape_probe(handle.clone());
+            if probes::shapes_requested() {
+                probes::run_shape_probe(handle.clone());
             }
             #[cfg(debug_assertions)]
-            if spclient::pictures_requested() {
-                spclient::run_picture_probe(handle.clone());
+            if probes::pictures_requested() {
+                probes::run_picture_probe(handle.clone());
             }
             #[cfg(debug_assertions)]
-            if spclient::home_requested() {
-                spclient::run_home_probe(handle.clone());
+            if probes::home_requested() {
+                probes::run_home_probe(handle.clone());
             }
             #[cfg(debug_assertions)]
-            if spclient::create_requested() {
-                spclient::run_create_probe(handle.clone());
+            if probes::create_requested() {
+                probes::run_create_probe(handle.clone());
             }
             // La visibilidad de una playlist: pública o privada. La sonda
             // escribe, así que sólo toca la playlist que el ambiente nombra.
             #[cfg(debug_assertions)]
-            if spclient::private_requested() {
-                spclient::run_private_probe(handle.clone());
+            if probes::private_requested() {
+                probes::run_private_probe(handle.clone());
             }
             // La playlist que Spotify fabrica para la cuenta —DJ— es la única
             // que hace preguntas nuevas, y es la que todavía no está
             // resuelta.
             #[cfg(debug_assertions)]
-            if spclient::dj_requested() {
-                spclient::run_dj_probe(handle.clone());
+            if probes::dj_requested() {
+                probes::run_dj_probe(handle.clone());
             }
             // La voz del DJ, de punta a punta y sin que nadie haga clic.
             #[cfg(debug_assertions)]
-            if spclient::voice_requested() {
-                spclient::run_voice_probe(handle.clone());
+            if probes::voice_requested() {
+                probes::run_voice_probe(handle.clone());
             }
             // La radio: la misma puerta del DJ, sembrada con una canción. La
             // pregunta es si el servicio la acepta, y eso no se suppose.
             #[cfg(debug_assertions)]
-            if spclient::radio_requested() {
-                spclient::run_radio_probe(handle.clone());
+            if probes::radio_requested() {
+                probes::run_radio_probe(handle.clone());
             }
             // El jam: la sesión compartida. La puerta se encontró en el cliente
             // de escritorio; lo que falta es si una sesión de streaming la
             // puede usar.
             #[cfg(debug_assertions)]
-            if spclient::jam_requested() {
-                spclient::run_jam_probe(handle.clone());
+            if probes::jam_requested() {
+                probes::run_jam_probe(handle.clone());
             }
             // Fase 0 de Amigos: perfil, actividad y la prueba de cuenta.
             #[cfg(debug_assertions)]
-            if spclient::friends_requested() {
-                spclient::run_friends_probe(handle.clone());
+            if probes::friends_requested() {
+                probes::run_friends_probe(handle.clone());
             }
             // ¿Spotify niega la clave a la cuenta o al archivo? Ver `keyprobe`.
             #[cfg(debug_assertions)]

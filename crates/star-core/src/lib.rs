@@ -15,4 +15,5 @@ pub mod models;
 pub mod now_playing;
 pub mod paths;
 pub mod settings;
+pub mod spclient;
 pub mod voice;
